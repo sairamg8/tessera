@@ -1,0 +1,75 @@
+/* Modals, Command Palette, Attachment Viewer, New Board Wizard, Sync Conflict & Focus Pill */
+.modal-backdrop {
+  position: absolute; inset: 0; background: rgba(3, 6, 12, 0.62); backdrop-filter: blur(6px);
+  display: flex; align-items: center; justify-content: center; z-index: 90; padding: 16px;
+}
+.cmd-palette { width: min(560px, 100%); border-radius: 16px; background: var(--surface-solid); border: 1px solid var(--border-strong); box-shadow: var(--shadow-float); overflow: hidden; }
+.cmd-input-row { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border-subtle); }
+.cmd-input-row svg { width: 17px; height: 17px; color: var(--text-muted); }
+#cmdInput { flex: 1; border: none; background: transparent; outline: none; font-size: 14px; }
+.cmd-input-row kbd { font-family: var(--font-mono); font-size: 10.5px; padding: 2px 6px; border-radius: 5px; background: var(--bg-canvas); border: 1px solid var(--border-subtle); }
+.cmd-results { max-height: 320px; overflow-y: auto; padding: 6px; }
+.cmd-item { width: 100%; text-align: left; border: none; background: transparent; padding: 9px 12px; border-radius: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; font-size: 13px; }
+.cmd-item:hover { background: var(--surface-hover); }
+.cmd-item-sub { font-size: 11px; color: var(--text-muted); }
+
+.tether-dialog {
+  width: min(390px, 100%); padding: 18px; border-radius: 16px; background: var(--surface-solid);
+  border: 1px solid var(--border-strong); box-shadow: var(--shadow-float); display: flex; flex-direction: column; gap: 12px;
+}
+.tether-dialog h4 { margin: 0; font-family: var(--font-serif); font-size: 17px; }
+.tether-pair-preview { margin: 0; font-size: 12px; color: var(--text-secondary); line-height: 1.45; }
+.tether-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.tether-presets button { border: 1px solid var(--border-subtle); background: var(--bg-canvas); padding: 5px 10px; border-radius: 999px; font-size: 12px; cursor: pointer; }
+#tetherLabelInput, #appDialogInput, #nbTitleInput { border: 1px solid var(--border-subtle); background: var(--bg-canvas); padding: 9px 11px; border-radius: 10px; font-size: 13.5px; outline: none; }
+#tetherLabelInput:focus, #appDialogInput:focus, #nbTitleInput:focus { border-color: var(--accent-primary); }
+
+.tether-dialog-actions { display: flex; align-items: center; gap: 8px; }
+.tether-dialog-actions .spacer { flex: 1; }
+.tether-dialog-actions button, .tether-dialog-actions a {
+  border: 1px solid var(--border-subtle); background: var(--surface-2); padding: 7px 12px;
+  border-radius: 9px; font-size: 12.5px; cursor: pointer; text-decoration: none;
+}
+
+.app-dialog-card { width: min(440px, 100%); }
+.app-dialog-extra { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text-secondary); }
+
+.conflict-compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.conflict-pane { padding: 10px; border-radius: 10px; background: var(--bg-canvas); border: 1px solid var(--border-subtle); font-size: 12.5px; display: flex; flex-direction: column; gap: 5px; }
+.conflict-pane p { margin: 0; color: var(--text-secondary); font-size: 12px; }
+
+/* Attachment Viewer Preview Modal */
+.attach-preview-card { width: min(680px, 100%); max-height: 86vh; }
+.attach-preview-stage {
+  max-height: 58vh; overflow: auto; border-radius: 12px; background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle); padding: 12px; display: grid; place-items: center;
+}
+.attach-preview-stage img { max-width: 100%; max-height: 52vh; border-radius: 8px; object-fit: contain; }
+.attach-preview-stage iframe { width: 100%; height: 50vh; border: none; border-radius: 8px; background: #fff; }
+.attach-preview-stage pre { width: 100%; margin: 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+
+/* Create Whiteboard Mode Picker */
+.nb-mode-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.nb-mode-btn {
+  border: 1px solid var(--border-subtle); background: var(--bg-canvas); padding: 8px 6px;
+  border-radius: 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; text-align: center;
+}
+.nb-mode-btn.active { background: var(--accent-glow); border-color: var(--accent-primary); color: var(--accent-primary); }
+
+/* FlexPomo Single-Task Focus + Overtime Pill (clean corner placement, bottom input removed) */
+.focus-row-btn { border: 1px solid var(--border-strong); background: var(--surface-2); padding: 4px 9px; border-radius: 8px; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.focus-row-btn.running { background: rgba(16, 185, 129, 0.16); color: var(--crystal); border-color: var(--crystal); }
+
+.active-focus-pill {
+  position: absolute; left: 20px; bottom: 18px; z-index: 55;
+  display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px;
+  background: var(--surface-solid); border: 1px solid var(--crystal); box-shadow: var(--shadow-float); font-size: 12px;
+}
+.active-focus-pill.overtime { border-color: var(--spark); }
+.focus-pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--crystal); box-shadow: 0 0 8px var(--crystal); }
+.active-focus-pill.overtime .focus-pulse-dot { background: var(--spark); box-shadow: 0 0 8px var(--spark); }
+.focus-task-label { font-weight: 600; max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.focus-timer-clock { font-family: var(--font-mono); font-weight: 700; color: var(--crystal); }
+.active-focus-pill.overtime .focus-timer-clock { color: var(--spark); }
+.focus-ctrl-btn { border: 1px solid var(--border-subtle); background: var(--surface-2); padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; cursor: pointer; }
+.focus-ctrl-btn.done { background: rgba(16, 185, 129, 0.16); color: var(--crystal); }

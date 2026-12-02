@@ -1,0 +1,8 @@
+{
+  "appId": "com.tessera.flow",
+  "appName": "Tessera Flow",
+  "webDir": "../web/dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

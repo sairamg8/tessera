@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="archival" data-platform="web" data-view="table" data-chrome="visible" data-studio="hidden">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tessera — Living Spatial Note-Taking Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="vendor/excalidraw/excalidraw.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="studio-bar" id="studioBar">
+    <div class="studio-brand"><span class="studio-dot"></span><span>Tessera Functional Mockup</span><span class="studio-badge">Live Sync</span></div>
+    <div class="platform-switcher" role="tablist" aria-label="Target Platform UI">
+      <button class="platform-btn active" data-platform="web"><span>Web HTML</span></button>
+      <button class="platform-btn" data-platform="desktop"><span>Desktop</span></button>
+      <button class="platform-btn" data-platform="android"><span>Android UI</span></button>
+    </div>
+    <div class="studio-actions">
+      <button class="studio-chip" id="themeToggleBtn"><span class="theme-swatch"></span><span id="themeLabel">Warm Archival</span></button>
+      <button class="studio-chip on" id="soundToggleBtn"><span id="soundLabel">SFX On</span></button>
+      <button class="studio-chip" id="ambientToggleBtn"><span id="ambientLabel">Focus Hum</span></button>
+    </div>
+  </div>
+
+  <div class="stage-outer" id="stageOuter">
+    <div class="app-shell" id="appShell">
+      <header class="desktop-titlebar" id="desktopTitlebar">
+        <div class="window-controls"><span class="win-dot win-close"></span><span class="win-dot win-min"></span><span class="win-dot win-max"></span></div>
+        <div class="desktop-vault-pill"><span>~/knowledge-space/tessera-vault</span><span class="vault-sync-dot"></span></div>
+        <div class="desktop-shortcuts"><span><kbd>⌘K</kbd> Palette</span><span><kbd>⌘S</kbd> Save Draft</span></div>
+      </header>
+
+      <header class="android-statusbar" id="androidStatusbar">
+        <span class="android-time" id="androidClock">07:30</span>
+        <div class="android-camera-hole"></div>
+        <div class="android-status-icons"><span>5G</span><span class="android-battery">92%</span></div>
+      </header>
+
+      <nav class="top-pill-bar" id="topPillBar">
+        <div class="pill-left">
+          <div class="app-logo"><div class="logo-mark"><span></span><span></span><span></span><span></span></div><span class="logo-text">Tessera</span></div>
+          <div class="workspace-switcher-wrap" id="workspaceSwitcherWrap">
+            <button type="button" class="workspace-switch-btn" id="workspaceSwitchBtn" title="Switch Workspace">
+              <span id="workspaceSwitchIcon">🌐</span><span id="workspaceSwitchLabel">All Workspaces</span><span class="caret">▾</span>
+            </button>
+            <div class="popover-menu ws-switch-popover hidden" id="workspaceSwitchPopover">
+              <div class="popover-section-label">Switch Workspace</div>
+              <div id="workspaceSwitchList" class="ws-switch-list"></div>
+              <hr />
+              <button type="button" id="newWorkspaceBtn">+ New Workspace</button>
+            </div>
+          </div>
+          <select id="workspaceFilter" class="workspace-pill hidden" aria-label="Filter by Cluster"><option value="all">All Clusters</option></select>
+          <button class="cmd-trigger" id="openCmdBtn" title="Command Palette (Ctrl/Cmd + K)"><span>Jump or Run…</span><kbd>⌘K</kbd></button>
+        </div>
+
+        <div class="view-lenses" role="tablist" aria-label="Workspace View">
+          <button class="lens-btn active" data-view="table"><span>Table</span></button>
+          <button class="lens-btn" data-view="board"><span>Board</span></button>
+          <button class="lens-btn" data-view="desk"><span>Desk</span></button>
+          <button class="lens-btn" data-view="whiteboard"><span>Whiteboard</span></button>
+          <button class="lens-btn" data-view="constellation"><span>Constellation</span></button>
+          <button class="lens-btn" data-view="river"><span>River</span></button>
+          <button class="lens-btn" data-view="docs"><span>Docs</span></button>
+        </div>
+
+        <div class="pill-right">
+          <div class="vitality-filter-pills" id="vitalityFilterPills">
+            <button class="v-chip active" data-vitality="all">All</button>
+            <button class="v-chip" data-vitality="spark">Spark</button>
+            <button class="v-chip" data-vitality="crystallized">Crystal</button>
+            <button class="v-chip" data-vitality="patina">Patina</button>
+          </div>
+          <div class="desk-filters-wrap" id="deskFiltersWrap">
+            <button type="button" class="desk-today-btn" id="deskFiltersBtn"><span class="today-dot"></span><span id="deskScopeLabel">Today Only</span><span>▾</span></button>
+            <div class="popover-menu desk-filters-popover hidden" id="deskFiltersPopover">
+              <div class="popover-section-label">Desk Time Scope</div>
+              <div class="popover-chip-grid" id="deskTimeChoices">
+                <button type="button" data-dtime="today" class="active">Today</button><button type="button" data-dtime="this_week">This Week</button>
+                <button type="button" data-dtime="last_week">Last Week</button><button type="button" data-dtime="this_month">This Month</button>
+                <button type="button" data-dtime="this_year">This Year</button><button type="button" data-dtime="all">All Time</button>
+              </div>
+              <hr />
+              <div class="popover-section-label">Vitality Filter</div>
+              <div class="popover-chip-grid" id="deskVitalityChoices">
+                <button type="button" data-dv="all" class="active">All</button><button type="button" data-dv="spark">Spark</button>
+                <button type="button" data-dv="active">Active</button><button type="button" data-dv="crystallized">Crystal</button>
+                <button type="button" data-dv="patina">Patina</button>
+              </div>
+            </div>
+          </div>
+          <button class="icon-pill-btn" id="menuThemeBtn" title="Switch Theme"><span class="theme-swatch"></span></button>
+          <button class="icon-pill-btn" id="toggleChromeBtn" title="Hide Controls (Press H)">👁</button>
+          <div class="menu-dropdown-wrap">
+            <button class="icon-pill-btn" id="workspaceMenuBtn" title="Workspace Actions">⋯</button>
+            <div class="popover-menu hidden" id="workspaceMenu">
+              <button id="addClusterBtn">+ New Cluster Zone</button>
+              <button id="spawnPromptBtn">✦ Draw Creative Prompt</button>
+              <button id="menuToneBtn">🔔 Completion Tones &amp; Overtime</button>
+              <button id="menuDriveSyncBtn">☁ Google Drive OAuth Sync</button>
+              <button id="toggleStudioBarBtn">⚙ Show/Hide Platform Preview Bar</button>
+              <button id="menuSoundBtn">🔊 Toggle Sound Effects</button>
+              <button id="menuAmbientBtn">🎵 Toggle Focus Soundscape</button>
+              <hr />
+              <button id="exportMdBtn">Export Markdown (.md)</button>
+              <button id="exportJsonBtn">Export Backup (.json)</button>
+              <hr />
+              <button id="resetDemoBtn" class="danger-item">Reset Demo Workspace</button>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <button class="restore-chrome-btn" id="restoreChromeBtn"><span>Show Controls</span></button>
+
+      <div class="android-top-bar" id="androidTopBar">
+        <div class="android-search-pill" id="androidSearchTrigger"><span>Search thoughts, #tags, tethers…</span></div>
+        <button class="android-avatar-btn" id="androidPromptBtn">✦</button>
+      </div>
+
+      <div class="time-filter-bar" id="timeFilterBar">
+        <div class="time-chips-scroll" id="timeFilterPills" role="tablist">
+          <button class="time-chip" data-time="all">All Time</button><button class="time-chip active" data-time="today">Today</button>
+          <button class="time-chip" data-time="this_week">This Week</button><button class="time-chip" data-time="last_week">Last Week</button>
+          <button class="time-chip" data-time="this_month">This Month</button><button class="time-chip" data-time="this_year">This Year</button>
+        </div>
+        <span class="time-filter-count" id="timeFilterCount">0 notes</span>
+      </div>
+
+      <main class="workspace-stage" id="workspaceStage">
+        <section class="view-pane active" id="tableView">
+          <div class="table-view-shell">
+            <div class="table-toolbar">
+              <div class="table-toolbar-left">
+                <h2 class="jira-view-title">Notes &amp; Issues Table</h2>
+                <div class="table-search-box"><input type="text" id="tableSearchInput" placeholder="Filter table by title, key, #tag…" /></div>
+              </div>
+              <div class="table-toolbar-right">
+                <label class="group-select-label"><span>Group:</span>
+                  <select id="tableGroupSelect" class="workspace-pill">
+                    <option value="none">Flat Table</option><option value="time">Time Period</option>
+                    <option value="vitality">Status / Vitality</option><option value="cluster">Cluster / Epic</option>
+                  </select>
+                </label>
+                <button type="button" class="primary-pill-btn" id="tableNewRowBtn">+ Create Note</button>
+              </div>
+            </div>
+            <div class="table-scroll-wrap" id="tableScrollWrap"></div>
+            <div class="table-pagination-bar" id="tablePaginationBar">
+              <div class="page-size-controls">
+                <span>Rows:</span>
+                <select id="tablePageSizeSelect" class="workspace-pill"><option value="15" selected>15</option><option value="25">25</option><option value="50">50</option><option value="100">100</option><option value="custom">Custom…</option></select>
+                <span class="page-range-label" id="tableRangeLabel">Showing 1–15</span>
+              </div>
+              <div class="page-nav-controls">
+                <button type="button" class="page-nav-btn" id="tablePrevPageBtn">← Prev</button>
+                <span class="page-num-label" id="tablePageLabel">Page 1 of 1</span>
+                <button type="button" class="page-nav-btn" id="tableNextPageBtn">Next →</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="view-pane" id="boardView">
+          <div class="board-view-shell">
+            <div class="board-toolbar">
+              <div><h2 class="jira-view-title">Thought &amp; Workflow Board</h2><div class="board-tabs-row" id="boardTabsRow"></div></div>
+              <div class="board-toolbar-right">
+                <button type="button" class="pill-btn" id="boardAddColBtn">+ Add Column</button>
+                <button type="button" class="primary-pill-btn" id="boardNewCardBtn">+ Create Card</button>
+              </div>
+            </div>
+            <div class="kanban-columns" id="kanbanColumns"></div>
+          </div>
+        </section>
+
+        <section class="view-pane" id="deskView">
+          <div class="desk-tabs-bar" id="deskTabsBar"></div>
+          <div class="desk-viewport" id="deskViewport">
+            <div class="desk-world" id="deskWorld">
+              <div class="clusters-layer" id="clustersLayer"></div>
+              <svg class="tethers-layer" id="tethersLayer" width="4000" height="3000">
+                <defs><marker id="arrow-manual" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" /></marker></defs>
+                <g id="tethersAutoGroup"></g><g id="tethersManualGroup"></g><path id="tetherDraftLine" class="tether-draft hidden" d="" />
+              </svg>
+              <div class="cards-layer" id="cardsLayer"></div>
+            </div>
+          </div>
+          <div class="tether-labels-overlay" id="tetherLabelsOverlay"></div>
+          <div class="desk-hint-pill" id="deskHintPill">
+            <span>Drag canvas to pan · Drag port dot to link · Double-click canvas to draft note</span>
+            <button id="dismissHintBtn" class="pill-close-btn" aria-label="Dismiss">✕</button>
+          </div>
+          <div class="desk-hud" id="deskHud">
+            <div class="minimap-box" id="minimapBox"><canvas id="minimapCanvas" width="144" height="96"></canvas><div class="minimap-viewport" id="minimapViewport"></div></div>
+            <div class="zoom-controls"><button id="zoomOutBtn">−</button><span id="zoomPercent">100%</span><button id="zoomInBtn">+</button><button id="fitViewBtn">Fit</button></div>
+          </div>
+        </section>
+
+        <section class="view-pane" id="constellationView">
+          <canvas id="constellationCanvas"></canvas>
+          <div class="constellation-hud">
+            <div class="constellation-legend"><span class="leg-item"><i class="leg-dot spark"></i> Spark</span><span class="leg-item"><i class="leg-dot active"></i> Active</span><span class="leg-item"><i class="leg-dot crystal"></i> Crystallized</span><span class="leg-item"><i class="leg-dot patina"></i> Patina</span></div>
+            <button id="recenterGraphBtn" class="recenter-graph-btn">Recenter Orbit</button>
+          </div>
+          <div class="graph-tooltip hidden" id="graphTooltip"></div>
+        </section>
+
+        <section class="view-pane" id="riverView"><div class="river-container" id="riverContainer"></div></section>
+
+        <section class="view-pane" id="whiteboardView">
+          <div class="wb-layout">
+            <aside class="wb-folder-sidebar" id="wbFolderSidebar">
+              <div class="wb-sidebar-head">
+                <button type="button" class="wb-collapse-btn" id="wbToggleSidebarBtn">📁 <span class="wb-head-label">Folders</span></button>
+                <button type="button" class="river-mini-btn wb-head-action" id="wbNewBoardBtn">+ Board</button>
+              </div>
+              <div class="wb-active-meta" id="wbActiveMeta"><strong id="wbActiveBoardTitle">Cross-Platform Architecture</strong><span class="card-type-tag" id="wbActiveBoardScope">Engineering / TES-3</span></div>
+              <div class="wb-folder-tree" id="wbFolderTree"></div>
+            </aside>
+            <div class="wb-main-area"><div class="wb-excalidraw-stage" id="wbExcalidrawStage"></div></div>
+          </div>
+        </section>
+
+        <section class="view-pane" id="docsView"><div class="docs-container" id="docsContainer"></div></section>
+        <section class="view-pane" id="androidDeckView"><div class="android-deck-wrap" id="androidDeckWrap"></div></section>
+      </main>
+
+      <button class="android-fab" id="androidFab"><span>+ Spark</span></button>
+      <nav class="android-bottom-nav" id="androidBottomNav">
+        <button class="anav-btn active" data-aview="table"><span class="anav-pill">📋</span><span>Table</span></button>
+        <button class="anav-btn" data-aview="board"><span class="anav-pill">📊</span><span>Board</span></button>
+        <button class="anav-btn" data-aview="deck"><span class="anav-pill">🃏</span><span>Deck</span></button>
+        <button class="anav-btn" data-aview="desk"><span class="anav-pill">🗺</span><span>Desk</span></button>
+        <button class="anav-btn" data-aview="constellation"><span class="anav-pill">✦</span><span>Orbit</span></button>
+      </nav>
+      <div class="android-gesture-bar" id="androidGestureBar"><span></span></div>
+
+      <aside class="zen-sheet hidden" id="zenSheet" aria-label="Zen Note Editor"></aside>
+
+      <div class="active-focus-pill hidden" id="activeFocusPill">
+        <span class="focus-pulse-dot" id="activeFocusDot"></span><span class="focus-task-label" id="activeFocusLabel">TES-1</span>
+        <span class="focus-timer-clock" id="activeFocusClock">25:00</span><button type="button" class="focus-ctrl-btn" id="activeFocusPlusBtn">+15m</button>
+        <button type="button" class="focus-ctrl-btn" id="activeFocusPauseBtn">Pause</button><button type="button" class="focus-ctrl-btn done" id="activeFocusDoneBtn">Done</button>
+        <button type="button" class="pill-close-btn" id="activeFocusStopBtn" title="Stop Focus">✕</button>
+      </div>
+      <div id="modalRoot"></div>
+      <div class="toast-pill hidden" id="toastPill"></div>
+    </div>
+  </div>
+  <script src="vendor/excalidraw/excalidraw-bridge.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

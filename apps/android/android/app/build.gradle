@@ -1,0 +1,141 @@
+import groovy.json.JsonSlurper
+
+apply plugin: 'com.android.application'
+
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
+def dotEnvProps = [:]
+def rootEnvFile = rootProject.file('../../../.env')
+if (rootEnvFile.exists()) {
+    rootEnvFile.eachLine('UTF-8') { rawLine ->
+        def line = rawLine.trim()
+        if (!line || line.startsWith('#')) return
+        def idx = line.indexOf('=')
+        if (idx > 0) {
+            def k = line.substring(0, idx).trim()
+            def v = line.substring(idx + 1).trim()
+            if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+                if (v.length() >= 2) v = v.substring(1, v.length() - 1)
+            }
+            dotEnvProps[k] = v
+        }
+    }
+}
+
+def oauthClientId = System.getenv('TESSERA_GOOGLE_CLIENT_ID') ?: dotEnvProps['TESSERA_GOOGLE_CLIENT_ID'] ?: ''
+def oauthClientSecret = System.getenv('TESSERA_GOOGLE_CLIENT_SECRET') ?: dotEnvProps['TESSERA_GOOGLE_CLIENT_SECRET'] ?: ''
+def oauthTokenUri = System.getenv('TESSERA_GOOGLE_TOKEN_URI') ?: dotEnvProps['TESSERA_GOOGLE_TOKEN_URI'] ?: 'https://oauth2.googleapis.com/token'
+
+if ((!oauthClientId || !oauthClientSecret) && System.getenv('TESSERA_NO_EMBED_OAUTH') != '1') {
+    def homeDir = System.getProperty('user.home')
+    def globalOAuthPath = System.getenv('TESSERA_GOOGLE_OAUTH_PATH') ?: (homeDir ? "${homeDir}/.config/tessera-flow/google_oauth.json" : null)
+    if (globalOAuthPath) {
+        def globalOAuthFile = file(globalOAuthPath)
+        if (globalOAuthFile.exists()) {
+            try {
+                def parsed = new JsonSlurper().parse(globalOAuthFile)
+                def cfg = parsed?.installed ?: parsed?.web ?: parsed
+                if (cfg?.client_id && cfg?.client_secret) {
+                    oauthClientId = cfg.client_id.toString().trim()
+                    oauthClientSecret = cfg.client_secret.toString().trim()
+                    if (cfg.token_uri) {
+                        oauthTokenUri = cfg.token_uri.toString().trim()
+                    }
+                }
+            } catch (Exception ignored) {
+                // Leave unconfigured if JSON cannot be parsed
+            }
+        }
+    }
+}
+
+def escapeJavaStr = { String s ->
+    return (s ?: '').replace('\\', '\\\\').replace('"', '\\"')
+}
+
+def releaseStorePath = System.getenv('TESSERA_KEYSTORE_PATH') ?: keystoreProperties.getProperty('storeFile')
+def releaseStorePassword = System.getenv('TESSERA_KEYSTORE_PASSWORD') ?: keystoreProperties.getProperty('storePassword')
+def releaseKeyAlias = System.getenv('TESSERA_KEY_ALIAS') ?: keystoreProperties.getProperty('keyAlias')
+def releaseKeyPassword = System.getenv('TESSERA_KEY_PASSWORD') ?: keystoreProperties.getProperty('keyPassword')
+def resolvedReleaseStoreFile = null
+if (releaseStorePath) {
+    def appCandidate = file(releaseStorePath)
+    def rootCandidate = rootProject.file(releaseStorePath)
+    resolvedReleaseStoreFile = appCandidate.exists() ? appCandidate : rootCandidate
+}
+
+android {
+    namespace = "com.tessera.flow"
+    compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig true
+    }
+    defaultConfig {
+        applicationId "com.tessera.flow"
+        minSdkVersion = rootProject.ext.minSdkVersion
+        targetSdkVersion = rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0"
+        buildConfigField "String", "GOOGLE_CLIENT_ID", "\"${escapeJavaStr(oauthClientId)}\""
+        buildConfigField "String", "GOOGLE_CLIENT_SECRET", "\"${escapeJavaStr(oauthClientSecret)}\""
+        buildConfigField "String", "GOOGLE_TOKEN_URI", "\"${escapeJavaStr(oauthTokenUri)}\""
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (resolvedReleaseStoreFile && resolvedReleaseStoreFile.exists() && releaseStorePassword && releaseKeyAlias && releaseKeyPassword) {
+            release {
+                storeFile resolvedReleaseStoreFile
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (signingConfigs.findByName('release') != null) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

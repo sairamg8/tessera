@@ -1,0 +1,24 @@
+{
+  "name": "tessera-flow",
+  "version": "0.1.0",
+  "private": true,
+  "engines": { "node": ">=22.12.0" },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace=apps/web run dev",
+    "build": "npm --workspace=packages/core run build && npm --workspace=apps/web run build",
+    "test": "npm --workspace=packages/core run test && npm --workspace=apps/web run test",
+    "typecheck": "npm --workspace=packages/core run typecheck && npm --workspace=apps/web run typecheck",
+    "start": "npm --workspace=apps/web run start",
+    "desktop:dev": "npm --workspace=apps/desktop run dev",
+    "desktop:deb": "npm --workspace=apps/desktop run build:deb",
+    "android:sync": "npm --workspace=apps/android run sync",
+    "android:apk": "npm --workspace=apps/android run build:apk",
+    "release": "node scripts/release.mjs",
+    "release:all": "node scripts/release.mjs --all",
+    "release:source": "node scripts/release.mjs --source"
+  }
+}

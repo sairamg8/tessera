@@ -1,0 +1,104 @@
+/* Table View & Kanban Board View + Clean Pill Tabs */
+#tableView, #boardView {
+  overflow: auto;
+  padding: 112px 24px 64px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+html[data-platform="desktop"] #tableView,
+html[data-platform="desktop"] #boardView { padding-top: 146px; }
+html[data-chrome="hidden"] #tableView,
+html[data-chrome="hidden"] #boardView { padding-top: 26px !important; padding-bottom: 32px !important; }
+@media (max-width: 1260px) { #tableView, #boardView { padding-top: 156px; } }
+
+.table-view-shell, .board-view-shell { max-width: 1320px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.table-toolbar, .board-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.table-toolbar-left, .table-toolbar-right, .board-toolbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.jira-view-title { margin: 0; font-family: var(--font-serif); font-size: 20px; font-weight: 600; }
+
+.table-search-box { display: flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 10px; background: var(--surface-card); border: 1px solid var(--border-subtle); }
+.table-search-box svg { width: 14px; height: 14px; color: var(--text-muted); }
+.table-search-box input { border: none; background: transparent; outline: none; font-size: 12.5px; width: 210px; }
+.group-select-label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
+
+.table-scroll-wrap { border-radius: 14px; border: 1px solid var(--border-subtle); background: var(--surface-card); box-shadow: var(--shadow-card); overflow-x: auto; }
+.jira-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 820px; }
+.jira-table th {
+  text-align: left; padding: 11px 12px; font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.05em; color: var(--text-muted); background: var(--surface-2); border-bottom: 1px solid var(--border-strong); cursor: pointer; white-space: nowrap;
+}
+.jira-table td { padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }
+.jira-table tbody tr { transition: background 0.14s ease; cursor: pointer; }
+.jira-table tbody tr:hover { background: var(--surface-hover); }
+.jira-group-row td { background: var(--bg-canvas); font-weight: 700; font-size: 12px; color: var(--text-secondary); padding: 8px 12px; cursor: default; }
+
+.jira-key-badge {
+  display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+  padding: 3px 7px; border-radius: 6px; background: var(--bg-canvas); border: 1px solid var(--border-subtle); color: var(--text-secondary); white-space: nowrap;
+}
+.jira-title-cell { max-width: 340px; }
+.jira-row-title { font-weight: 600; color: var(--text-primary); margin-bottom: 2px; }
+.jira-row-excerpt { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.jira-status-select, .jira-cluster-select {
+  border: 1px solid var(--border-subtle); background: var(--bg-canvas); padding: 4px 8px;
+  border-radius: 8px; font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.jira-status-select[data-v="spark"] { color: var(--spark); border-color: rgba(245, 158, 11, 0.35); }
+.jira-status-select[data-v="active"] { color: var(--active); border-color: rgba(56, 189, 248, 0.35); }
+.jira-status-select[data-v="crystallized"] { color: var(--crystal); border-color: rgba(16, 185, 129, 0.35); }
+.jira-status-select[data-v="patina"] { color: var(--patina); border-color: rgba(168, 159, 145, 0.35); }
+.jira-time-pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--accent-glow); color: var(--accent-primary); white-space: nowrap; }
+
+.jira-inline-add-row td { background: rgba(96, 165, 250, 0.04); cursor: default; }
+.jira-inline-input { width: 100%; border: 1px solid var(--border-subtle); background: var(--bg-canvas); padding: 6px 10px; border-radius: 8px; font-size: 12.5px; outline: none; }
+.jira-inline-input:focus { border-color: var(--accent-primary); }
+
+.table-pagination-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 14px; border-radius: 12px; background: var(--surface-card); border: 1px solid var(--border-subtle); font-size: 12.5px;
+}
+.page-size-controls, .page-nav-controls { display: flex; align-items: center; gap: 8px; }
+.page-range-label, .page-num-label { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-secondary); }
+.page-nav-btn { border: 1px solid var(--border-subtle); background: var(--surface-2); padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.page-nav-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Segmented Board Tabs & Kanban Columns */
+.board-tabs-row {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 6px;
+  padding: 4px; border-radius: 12px; background: var(--surface-1); border: 1px solid var(--border-subtle);
+}
+.board-tab-pill, .desk-tab-pill {
+  display: inline-flex; align-items: center; gap: 7px; border: 1px solid transparent;
+  background: transparent; color: var(--text-secondary); padding: 5px 11px;
+  border-radius: 9px; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.board-tab-pill:hover, .desk-tab-pill:hover { background: var(--surface-hover); color: var(--text-primary); }
+.board-tab-pill.active, .desk-tab-pill.active {
+  background: var(--surface-card); color: var(--accent-primary); border-color: rgba(217, 119, 54, 0.32);
+  font-weight: 600; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.desk-tab-add {
+  border: 1px dashed var(--border-strong); background: transparent; color: var(--text-secondary);
+  padding: 5px 10px; border-radius: 9px; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.desk-tab-add:hover { border-color: var(--accent-primary); color: var(--accent-primary); }
+.pill-btn { border: 1px solid var(--border-subtle); background: var(--surface-2); padding: 6px 11px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer; }
+
+.kanban-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; align-items: start; }
+.kanban-col { border-radius: 16px; background: var(--surface-1); border: 1px solid var(--border-subtle); padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 280px; }
+.kanban-col.drag-over { border-color: var(--accent-primary); background: var(--accent-glow); }
+.kanban-col-header { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 6px; border-bottom: 1px solid var(--border-subtle); }
+.kanban-col-title { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+.kanban-count { font-family: var(--font-mono); font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--bg-canvas); color: var(--text-muted); }
+
+.kanban-card { border-radius: 12px; background: var(--surface-card); box-shadow: var(--shadow-card); padding: 11px 12px; display: flex; flex-direction: column; gap: 6px; cursor: grab; border-left: 3px solid var(--accent-primary); }
+.kanban-card[data-vitality="spark"] { border-left-color: var(--spark); }
+.kanban-card[data-vitality="crystallized"] { border-left-color: var(--crystal); }
+.kanban-card[data-vitality="patina"] { border-left-color: var(--patina); opacity: 0.8; }
+.kanban-card-top { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--text-muted); font-family: var(--font-mono); }
+.kanban-card-title { font-weight: 600; font-size: 13px; line-height: 1.35; }
+.kanban-card-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--text-secondary); }
+.kanban-add-btn { border: 1px dashed var(--border-strong); background: transparent; color: var(--text-secondary); padding: 8px; border-radius: 10px; font-size: 12px; font-weight: 500; cursor: pointer; }
+.kanban-add-btn:hover { border-color: var(--accent-primary); color: var(--accent-primary); }

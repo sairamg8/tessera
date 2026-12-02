@@ -1,0 +1,284 @@
+import {
+  ALL_WORKSPACES_ID,
+  ActiveFocusState,
+  AppPreferences,
+  DriveSyncMeta,
+  PersistedSyncState,
+  TesseraSnapshot,
+  WORKFLOW_STATUSES,
+  createInitialSnapshot,
+  tickActiveFocus,
+  sanitizeSnapshot
+} from "@tessera/core";
+import { idbGet, idbSet } from "./idbStore";
+
+const SNAPSHOT_KEY = "tessera_flow_snapshot_v1";
+const SYNC_STATE_KEY = "tessera_flow_sync_state_v1";
+const PREFS_KEY = "tessera_flow_prefs_v1";
+export const FOCUS_STORAGE_KEY = "tessera_flow_active_focus_v1";
+const FOCUS_KEY = FOCUS_STORAGE_KEY;
+const FOCUS_UPDATED_AT_KEY = "tessera_flow_active_focus_updated_at_v1";
+const PREFS_UPDATED_AT_KEY = "tessera_flow_prefs_updated_at_v1";
+const DRIVE_KEY = "tessera_flow_drive_meta_v1";
+
+function normalizeSnapshot(parsed: TesseraSnapshot): TesseraSnapshot {
+  const seed = createInitialSnapshot();
+  const boardTabs = parsed.boardTabs?.length ? parsed.boardTabs : seed.boardTabs;
+  const upgradedTabs = boardTabs?.map((tab) => {
+    if (tab.id !== "workflow") return tab;
+    const keys = new Set(tab.columns.map((c) => c.key));
+    if (keys.has("on_hold") && keys.has("blocked")) return tab;
+    const extra = WORKFLOW_STATUSES.filter((s) => !keys.has(s.key)).map((s) => ({
+      key: s.key,
+      label: s.label,
+      color: s.color
+    }));
+    const doneIdx = tab.columns.findIndex((c) => c.key === "done");
+    if (doneIdx === -1) return { ...tab, columns: [...tab.columns, ...extra] };
+    return {
+      ...tab,
+      columns: [...tab.columns.slice(0, doneIdx), ...extra, ...tab.columns.slice(doneIdx)]
+    };
+  });
+  return {
+    ...seed,
+    ...parsed,
+    boardTabs: upgradedTabs,
+    deskTabs: parsed.deskTabs?.length ? parsed.deskTabs : seed.deskTabs
+  };
+}
+
+export function loadSnapshot(): TesseraSnapshot {
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as TesseraSnapshot;
+      if (parsed && Array.isArray(parsed.workspaces) && Array.isArray(parsed.items)) {
+        return normalizeSnapshot(sanitizeSnapshot(parsed));
+      }
+    }
+  } catch {
+    // Fallback to clean seed snapshot
+  }
+  return createInitialSnapshot();
+}
+
+export async function loadSnapshotFromIdb(): Promise<TesseraSnapshot | null> {
+  const stored = await idbGet<TesseraSnapshot>(SNAPSHOT_KEY);
+  if (stored && Array.isArray(stored.workspaces) && Array.isArray(stored.items)) {
+    return normalizeSnapshot(sanitizeSnapshot(stored));
+  }
+  return null;
+}
+
+export function saveSnapshot(snapshot: TesseraSnapshot): { ok: boolean; quotaExceeded?: boolean } {
+  void idbSet(SNAPSHOT_KEY, snapshot);
+  try {
+    localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot));
+    return { ok: true };
+  } catch (err) {
+    const isQuota =
+      err instanceof DOMException && (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014);
+    return { ok: false, quotaExceeded: isQuota };
+  }
+}
+
+export function loadSyncState(): PersistedSyncState {
+  const fallbackId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? `web_${crypto.randomUUID().slice(0, 8)}`
+      : `web_${Math.random().toString(36).slice(2, 10)}`;
+  const defaults: PersistedSyncState = {
+    deviceId: fallbackId,
+    localSeq: 0,
+    lastSyncedSeq: 0,
+    lastSyncedFileId: null,
+    lastSyncedRevId: null,
+    baseSnapshot: null
+  };
+  try {
+    const raw = localStorage.getItem(SYNC_STATE_KEY);
+    if (raw) {
+      return { ...defaults, ...(JSON.parse(raw) as Partial<PersistedSyncState>) };
+    }
+  } catch {
+    // Use defaults
+  }
+  return defaults;
+}
+
+export async function loadSyncStateFromIdb(): Promise<PersistedSyncState | null> {
+  return idbGet<PersistedSyncState>(SYNC_STATE_KEY);
+}
+
+export function saveSyncState(syncState: PersistedSyncState): void {
+  void idbSet(SYNC_STATE_KEY, syncState);
+  try {
+    localStorage.setItem(SYNC_STATE_KEY, JSON.stringify(syncState));
+  } catch {
+    // IndexedDB still persists baseSnapshot cleanly even if localStorage is full
+  }
+}
+
+function defaultPreferences(): AppPreferences {
+  return {
+    activeWorkspaceId: ALL_WORKSPACES_ID,
+    theme: "warm",
+    view: "table",
+    timeFilter: "today",
+    deskTimeFilter: "today",
+    vitalityFilter: "all",
+    statusFilter: "all",
+    clusterFilter: "all",
+    tablePageSize: 15,
+    nextKeyNum: 19,
+    controlsHidden: false,
+    singleWipMode: true,
+    autoStartNewTasks: true,
+    activeBoardTabId: "workflow",
+    activeDeskTabId: "desk_all",
+    activeWhiteboardId: "wb_eng_1",
+    wbSidebarCollapsed: false,
+    wbCollapsedFolders: {},
+    toneSettings: {
+      preset: "chime",
+      customName: "",
+      customDataUrl: null,
+      overtimeNudge15m: false
+    }
+  };
+}
+
+function normalizePreferences(parsed: Partial<AppPreferences> | null | undefined): AppPreferences {
+  const defaults = defaultPreferences();
+  return {
+    ...defaults,
+    ...(parsed ?? {}),
+    toneSettings: { ...defaults.toneSettings!, ...(parsed?.toneSettings ?? {}) }
+  };
+}
+
+export function loadPreferences(): AppPreferences {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (raw) return normalizePreferences(JSON.parse(raw) as Partial<AppPreferences>);
+  } catch {
+    // Use defaults
+  }
+  return defaultPreferences();
+}
+
+export async function loadPreferencesFromIdb(): Promise<{ prefs: AppPreferences; updatedAt: number } | null> {
+  const stored = await idbGet<unknown>(PREFS_KEY);
+  if (!stored || typeof stored !== "object") return null;
+  const wrapped = stored as { prefs?: Partial<AppPreferences>; updatedAt?: number };
+  if (wrapped.prefs && typeof wrapped.prefs === "object") {
+    return { prefs: normalizePreferences(wrapped.prefs), updatedAt: typeof wrapped.updatedAt === "number" && Number.isFinite(wrapped.updatedAt) ? wrapped.updatedAt : 0 };
+  }
+  return { prefs: normalizePreferences(stored as Partial<AppPreferences>), updatedAt: 0 };
+}
+
+export function loadPreferencesUpdatedAt(): number {
+  try {
+    const raw = localStorage.getItem(PREFS_UPDATED_AT_KEY);
+    if (raw !== null) { const value = Number(raw); return Number.isFinite(value) ? value : 0; }
+    return localStorage.getItem(PREFS_KEY) ? 0 : -1;
+  } catch { return -1; }
+}
+
+export function savePreferences(prefs: AppPreferences): void {
+  const updatedAt = Date.now();
+  void idbSet(PREFS_KEY, { prefs, updatedAt });
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    localStorage.setItem(PREFS_UPDATED_AT_KEY, String(updatedAt));
+  } catch {
+    // IndexedDB retains larger preference payloads such as uploaded custom tones.
+  }
+}
+
+export function loadActiveFocus(): ActiveFocusState | null {
+  try {
+    const raw = localStorage.getItem(FOCUS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ActiveFocusState>;
+      if (parsed && typeof parsed.itemId === "string" && parsed.itemId) {
+        const now = Date.now();
+        const isRunning = Boolean(parsed.running);
+        const finiteNum = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+        const plannedSec = Math.max(1, finiteNum(parsed.plannedSec, 1500));
+        const activeElapsedSec = Math.max(0, finiteNum(parsed.activeElapsedSec, 0));
+        const accumulatedActiveMs = Math.max(0, finiteNum(parsed.accumulatedActiveMs, activeElapsedSec * 1000));
+        const restored: ActiveFocusState = {
+          itemId: parsed.itemId,
+          workspaceId: typeof parsed.workspaceId === "string" ? parsed.workspaceId : "ws_eng",
+          plannedSec,
+          remainingSec: Math.max(0, finiteNum(parsed.remainingSec, plannedSec)),
+          overtimeSec: Math.max(0, finiteNum(parsed.overtimeSec, 0)),
+          isOvertime: Boolean(parsed.isOvertime),
+          completedSoundPlayed: Boolean(parsed.completedSoundPlayed),
+          activeElapsedSec,
+          accumulatedActiveMs,
+          lastResumedAt: isRunning ? finiteNum(parsed.lastResumedAt, now) : null,
+          deviceId: typeof parsed.deviceId === "string" ? parsed.deviceId : "web",
+          running: isRunning,
+          startedAt: finiteNum(parsed.startedAt, now),
+          lastPauseAt: isRunning ? null : (typeof parsed.lastPauseAt === "number" && Number.isFinite(parsed.lastPauseAt) ? parsed.lastPauseAt : null),
+          interruptions: Array.isArray(parsed.interruptions) ? parsed.interruptions : []
+        };
+        return isRunning ? tickActiveFocus(restored, now).next : restored;
+      }
+    }
+  } catch {
+    // Ignore
+  }
+  return null;
+}
+
+export function loadActiveFocusUpdatedAt(fallback = 0): number {
+  try {
+    const value = Number(localStorage.getItem(FOCUS_UPDATED_AT_KEY));
+    return Number.isFinite(value) ? Math.max(fallback, value) : fallback;
+  } catch { return fallback; }
+}
+
+export function saveActiveFocusUpdatedAt(updatedAt: number): void {
+  try { localStorage.setItem(FOCUS_UPDATED_AT_KEY, String(updatedAt)); } catch { /* Snapshot timestamp remains a fallback. */ }
+}
+
+export function saveActiveFocus(focus: ActiveFocusState | null): void {
+  try {
+    if (!focus) localStorage.removeItem(FOCUS_KEY);
+    else localStorage.setItem(FOCUS_KEY, JSON.stringify(focus));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadDriveMeta(): DriveSyncMeta {
+  const defaults: DriveSyncMeta = {
+    connected: false,
+    accountEmail: null,
+    clientId: "",
+    oauthMode: "device_code",
+    conflictPolicy: "auto",
+    lastSyncedAt: null,
+    syncCount: 0
+  };
+  try {
+    const raw = localStorage.getItem(DRIVE_KEY);
+    if (raw) return { ...defaults, ...(JSON.parse(raw) as Partial<DriveSyncMeta>) };
+  } catch {
+    // Ignore
+  }
+  return defaults;
+}
+
+export function saveDriveMeta(meta: DriveSyncMeta): void {
+  try {
+    localStorage.setItem(DRIVE_KEY, JSON.stringify(meta));
+  } catch {
+    // Ignore
+  }
+}
+

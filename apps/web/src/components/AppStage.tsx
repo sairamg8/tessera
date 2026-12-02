@@ -1,0 +1,162 @@
+import { AppAuxPanels } from "./AppAuxPanels";
+import { BoardPanel } from "./BoardPanel";
+import { DeskPanel } from "./DeskPanel";
+import { FocusBar } from "./FocusBar";
+import { SettingsPanel } from "./SettingsPanel";
+import { TablePanel } from "./TablePanel";
+import { ZenEditorPanel } from "./ZenEditorPanel";
+
+export type AppStageProps = Parameters<typeof TablePanel>[0]
+  & Parameters<typeof BoardPanel>[0]
+  & Parameters<typeof DeskPanel>[0]
+  & Parameters<typeof AppAuxPanels>[0]
+  & Parameters<typeof SettingsPanel>[0]
+  & Parameters<typeof ZenEditorPanel>[0]
+  & Parameters<typeof FocusBar>[0];
+
+export function AppStage(props: AppStageProps) {
+  const {
+    prefs, setPrefs, snapshot, filteredItems, workspaceClusters, boardTabs, activeFocus,
+    askDialog, commitNewItem, showToast, openNewDraftInZen, applyItemUpdateWithWip,
+    openItemInZen, handleStartFocus, setSnapshot, workspaceItems, deskTabs, zenTarget,
+    handleCreateTether, handleEditTether, workspaceSessions,
+    setBoardWizardPreset, setBoardWizardOpen, toneSettings, driveMeta,
+    isOnline, ambientPlaying, setAmbientPlaying, setSyncOpen, snapshotRef, syncStateRef,
+    setSyncState, setPendingConflicts, activeFocusUpdatedAtRef, setActiveFocus,
+    setZenTarget, allocateNextKeyNum, handleWorkspaceReset, item, saveSignal,
+    zenDirtyRef, activeFocusRef, setPreviewAttachment, handleSaveZenDraft,
+    attemptCloseZen, duplicateDraftInZen, recoverDeletedDraft,
+    activeFocusItem, handleHoldOrBlockFocus, handleCompleteFocus,
+    handleStopFocus, handleExtendFocus
+  } = props;
+  return (
+      <main className="stage-main">
+        <TablePanel
+          prefs={prefs}
+          setPrefs={setPrefs}
+          snapshot={snapshot}
+          filteredItems={filteredItems}
+          workspaceClusters={workspaceClusters}
+          boardTabs={boardTabs}
+          activeFocus={activeFocus}
+          askDialog={askDialog}
+          commitNewItem={commitNewItem}
+          showToast={showToast}
+          openNewDraftInZen={openNewDraftInZen}
+          applyItemUpdateWithWip={applyItemUpdateWithWip}
+          openItemInZen={openItemInZen}
+          handleStartFocus={handleStartFocus}
+        />
+
+        <BoardPanel
+          prefs={prefs}
+          setPrefs={setPrefs}
+          snapshot={snapshot}
+          filteredItems={filteredItems}
+          boardTabs={boardTabs}
+          activeFocus={activeFocus}
+          askDialog={askDialog}
+          setSnapshot={setSnapshot}
+          applyItemUpdateWithWip={applyItemUpdateWithWip}
+          openItemInZen={openItemInZen}
+          handleStartFocus={handleStartFocus}
+          openNewDraftInZen={openNewDraftInZen}
+        />
+
+        <DeskPanel
+          prefs={prefs}
+          setPrefs={setPrefs}
+          snapshot={snapshot}
+          filteredItems={filteredItems}
+          workspaceItems={workspaceItems}
+          workspaceClusters={workspaceClusters}
+          deskTabs={deskTabs}
+          activeFocus={activeFocus}
+          zenTarget={zenTarget}
+          askDialog={askDialog}
+          setSnapshot={setSnapshot}
+          showToast={showToast}
+          openItemInZen={openItemInZen}
+          applyItemUpdateWithWip={applyItemUpdateWithWip}
+          openNewDraftInZen={openNewDraftInZen}
+          handleCreateTether={handleCreateTether}
+          handleEditTether={handleEditTether}
+          handleStartFocus={handleStartFocus}
+        />
+
+        <AppAuxPanels
+          prefs={prefs}
+          snapshot={snapshot}
+          filteredItems={filteredItems}
+          workspaceSessions={workspaceSessions}
+          setPrefs={setPrefs}
+          setSnapshot={setSnapshot}
+          setBoardWizardPreset={setBoardWizardPreset}
+          setBoardWizardOpen={setBoardWizardOpen}
+          showToast={showToast}
+          openItemInZen={openItemInZen}
+          applyItemUpdateWithWip={applyItemUpdateWithWip}
+        />
+
+        <SettingsPanel
+          prefs={prefs}
+          toneSettings={toneSettings}
+          driveMeta={driveMeta}
+          isOnline={isOnline}
+          ambientPlaying={ambientPlaying}
+          setAmbientPlaying={setAmbientPlaying}
+          setPrefs={setPrefs}
+          setSyncOpen={setSyncOpen}
+          snapshot={snapshot}
+          snapshotRef={snapshotRef}
+          syncStateRef={syncStateRef}
+          setSnapshot={setSnapshot}
+          setSyncState={setSyncState}
+          setPendingConflicts={setPendingConflicts}
+          activeFocusUpdatedAtRef={activeFocusUpdatedAtRef}
+          activeFocus={activeFocus}
+          setActiveFocus={setActiveFocus}
+          setZenTarget={setZenTarget}
+          allocateNextKeyNum={allocateNextKeyNum}
+          askDialog={askDialog}
+          showToast={showToast}
+          handleWorkspaceReset={handleWorkspaceReset}
+        />
+
+        <ZenEditorPanel
+          item={item}
+          zenTarget={zenTarget}
+          snapshot={snapshot}
+          saveSignal={saveSignal}
+          zenDirtyRef={zenDirtyRef}
+          activeFocusRef={activeFocusRef}
+          setActiveFocus={setActiveFocus}
+          setSnapshot={setSnapshot}
+          setZenTarget={setZenTarget}
+          setPrefs={setPrefs}
+          setBoardWizardPreset={setBoardWizardPreset}
+          setBoardWizardOpen={setBoardWizardOpen}
+          setPreviewAttachment={setPreviewAttachment}
+          handleSaveZenDraft={handleSaveZenDraft}
+          duplicateDraftInZen={duplicateDraftInZen}
+          recoverDeletedDraft={recoverDeletedDraft}
+          attemptCloseZen={attemptCloseZen}
+          openItemInZen={openItemInZen}
+          handleCreateTether={handleCreateTether}
+          askDialog={askDialog}
+          showToast={showToast}
+        />
+
+        <FocusBar
+          activeFocus={activeFocus}
+          activeFocusItem={activeFocusItem}
+          setActiveFocus={setActiveFocus}
+          handleHoldOrBlockFocus={handleHoldOrBlockFocus}
+          handleCompleteFocus={handleCompleteFocus}
+          handleExtendFocus={handleExtendFocus}
+          handleStopFocus={handleStopFocus}
+        />
+
+      </main>
+  );
+}

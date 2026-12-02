@@ -1,0 +1,86 @@
+import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import type { ActiveFocusState, PersistedSyncState } from "@tessera/core";
+import { tickActiveFocus } from "@tessera/core";
+
+interface DriveSyncEffectDependencies {
+  pendingSync: boolean;
+  syncState: PersistedSyncState;
+  driveConnected: boolean;
+  hasPendingDeviceAuth: boolean;
+  isOnline: boolean;
+  setIsOnline: Dispatch<SetStateAction<boolean>>;
+  setActiveFocus: Dispatch<SetStateAction<ActiveFocusState | null>>;
+  driveConnectedRef: MutableRefObject<boolean>;
+  syncStateRef: MutableRefObject<PersistedSyncState>;
+  backoffAttemptRef: MutableRefObject<number>;
+  lastPullAtRef: MutableRefObject<number>;
+  retryTimerRef: MutableRefObject<number | null>;
+  runDriveSync: (options?: { silent?: boolean; uploadIfClean?: boolean }) => Promise<void>;
+}
+
+export function useDriveSyncEffects({
+  pendingSync, syncState, driveConnected, hasPendingDeviceAuth, isOnline, setIsOnline, setActiveFocus,
+  driveConnectedRef, syncStateRef, backoffAttemptRef, lastPullAtRef, retryTimerRef, runDriveSync
+}: DriveSyncEffectDependencies) {
+  const hasPendingDeviceAuthRef = useRef(hasPendingDeviceAuth);
+  hasPendingDeviceAuthRef.current = hasPendingDeviceAuth;
+
+  useEffect(() => {
+    return () => {
+      if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+    };
+  }, [retryTimerRef]);
+
+  // Action-based dirty-debounced auto-sync (3s after edits; zero requests when idle)
+  useEffect(() => {
+    if (!pendingSync || !driveConnected || !isOnline) return;
+    const timer = window.setTimeout(() => {
+      void runDriveSync({ silent: true, uploadIfClean: true });
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [pendingSync, syncState.localSeq, driveConnected, isOnline, runDriveSync]);
+
+  // Online flush & visibility-return pull (to catch Android/Desktop changes)
+  useEffect(() => {
+    const onOnline = () => {
+      setIsOnline(true);
+      backoffAttemptRef.current = 0;
+      if (driveConnectedRef.current) {
+        void runDriveSync({ silent: true, uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq });
+      }
+    };
+    const onOffline = () => setIsOnline(false);
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        if (
+          !hasPendingDeviceAuthRef.current &&
+          driveConnectedRef.current &&
+          navigator.onLine &&
+          syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq
+        ) {
+          void runDriveSync({ silent: true, uploadIfClean: true });
+        }
+        return;
+      }
+      if (document.visibilityState === "visible") {
+        setActiveFocus((cur) => (cur && cur.running ? tickActiveFocus(cur, Date.now()).next : cur));
+        if (
+          driveConnectedRef.current &&
+          navigator.onLine &&
+          Date.now() - lastPullAtRef.current > 30_000
+        ) {
+          void runDriveSync({ silent: true, uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq });
+        }
+      }
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [runDriveSync]);
+
+}

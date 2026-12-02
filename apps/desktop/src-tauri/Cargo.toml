@@ -1,0 +1,19 @@
+[package]
+name = "tessera-flow"
+version = "0.1.0"
+description = "Tessera Flow — Offline-first spatial workspace, Kanban/table, Excalidraw & Pomodoro focus studio"
+authors = ["Sairam"]
+edition = "2021"
+
+[lib]
+name = "tessera_flow_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.13", default-features = false, features = ["json", "form", "rustls"] }

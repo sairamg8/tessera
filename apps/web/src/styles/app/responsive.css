@@ -1,0 +1,315 @@
+@media (max-width: 900px) {
+  .top-nav-row {
+    gap: 8px;
+  }
+  .brand-group { order: 1; }
+  .nav-actions-group { order: 2; margin-left: auto; }
+  .lens-switcher {
+    order: 3;
+    flex-basis: 100%;
+    width: 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  .desktop-table-card { display: none; }
+  .mobile-table-list { display: flex; }
+
+  .table-toolbar-left,
+  .table-toolbar-right {
+    width: 100%;
+  }
+  .table-toolbar-left .search-input-box {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .table-toolbar-left .search-input-box input {
+    width: 100%;
+    min-width: 0;
+  }
+  .table-toolbar-right {
+    justify-content: space-between;
+  }
+
+  .kanban-grid {
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+  }
+  .kanban-col {
+    flex: 0 0 min(84vw, 310px);
+    min-width: 0;
+    scroll-snap-align: start;
+    max-height: max(260px, calc(100dvh - 230px));
+  }
+
+  .whiteboard-toolbar {
+    padding: 6px 10px;
+  }
+  .wb-toolbar-controls {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .wb-board-select {
+    flex: 1;
+    min-width: 0;
+  }
+  .wb-folders-label-full,
+  .wb-new-label-full {
+    display: none;
+  }
+  .wb-folders-label-short,
+  .wb-new-label-short {
+    display: inline;
+  }
+  .wb-folder-sidebar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: min(292px, 84vw);
+    z-index: 30;
+    box-shadow: var(--shadow-float);
+  }
+  .wb-folder-sidebar.collapsed {
+    width: 0;
+    padding: 0;
+    border-right: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .conflict-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .top-chrome {
+    padding: calc(7px + env(safe-area-inset-top, 0px)) 10px 7px;
+    gap: 6px;
+  }
+  .app-logo {
+    font-size: 15px;
+    gap: 6px;
+  }
+  .cmd-btn kbd,
+  .cmd-label-full,
+  .mobile-hide-action,
+  .count-full,
+  .wip-label-full,
+  .wb-toolbar-meta {
+    display: none;
+  }
+  .cmd-label-short,
+  .count-short,
+  .wip-label-short {
+    display: inline;
+  }
+  .cmd-btn {
+    padding: 5px 8px;
+  }
+  .lens-tab {
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+  .workspace-tabs-row {
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .ws-controls-left {
+    flex-wrap: nowrap;
+    flex: 1;
+    min-width: 0;
+    gap: 6px;
+  }
+  .ws-switch-btn {
+    padding: 4px 8px;
+    font-size: 11.5px;
+    max-width: 155px;
+  }
+  .wip-indicator-btn {
+    flex-shrink: 0;
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+  .scroll-view {
+    padding: 12px 12px calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+  .app-root.has-active-focus .scroll-view {
+    padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+  }
+  .view-title {
+    font-size: 17.5px;
+  }
+  .pagination-bar {
+    padding: 9px 10px;
+    justify-content: center;
+  }
+  .zen-sheet {
+    inset: 0;
+    width: auto;
+    border-radius: 0;
+    border: none;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .zen-sheet input[type="text"],
+  .zen-sheet textarea,
+  .zen-sheet select {
+    font-size: 16px;
+  }
+  .zen-two-col {
+    grid-template-columns: 1fr;
+  }
+  .popover-menu {
+    max-width: calc(100vw - 20px);
+  }
+  .desk-tabs-bar {
+    left: 10px;
+    right: 10px;
+    top: 10px;
+  }
+  .desk-hud {
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .active-focus-pill {
+    left: 10px;
+    right: 10px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    max-width: none;
+    border-radius: 14px;
+    padding: 8px 10px;
+    gap: 6px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .focus-pill-info {
+    justify-content: space-between;
+  }
+  .focus-pill-title {
+    max-width: none;
+    flex: 1;
+  }
+  .focus-pill-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .focus-pill-actions > button {
+    min-height: 44px;
+    justify-content: center;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .board-mobile-complete { display: inline-flex; }
+  .mobile-complete-btn, .mobile-complete-state { flex: 1 1 100%; }
+  .app-root.has-active-focus .desk-hud {
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+  .app-root.has-active-focus .constellation-hint {
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+  .toast-pill {
+    left: 12px;
+    right: 12px;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    text-align: center;
+  }
+  .app-root.has-active-focus .toast-pill {
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 390px) {
+  .brand-name {
+    display: none;
+  }
+  .ws-switch-btn {
+    max-width: 130px;
+  }
+}
+
+@media (pointer: coarse) {
+  .connector-port {
+    opacity: 0.78;
+    width: 18px;
+    height: 18px;
+  }
+  .port-right { right: -9px; margin-top: -9px; }
+  .port-left { left: -9px; margin-top: -9px; }
+}
+
+
+/* Roomier touch UI for Android and other phone-sized screens. */
+@media (max-width: 640px) {
+  html { font-size: 16px; }
+  .app-root :where(p, span, label, button, input, select, textarea, small, li, th, td) {
+    font-size: max(14px, 1em);
+  }
+
+  .app-root button,
+  .app-root select,
+  .app-root input:not([type="checkbox"]):not([type="radio"]),
+  .app-root [role="button"] {
+    min-height: 44px;
+  }
+  .app-root input:not([type="checkbox"]):not([type="radio"]),
+  .app-root select,
+  .app-root textarea {
+    font-size: 16px;
+  }
+
+  .top-chrome {
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 9px;
+    gap: 8px;
+  }
+  .app-logo { font-size: 17px; }
+  .cmd-btn, .pill-btn, .icon-btn { font-size: 14px; }
+  .cmd-btn { padding: 7px 10px; }
+  .icon-btn { min-width: 44px; justify-content: center; }
+  .lens-tab { min-height: 44px; padding: 8px 12px; font-size: 14px; }
+  .ws-switch-btn, .wip-indicator-btn {
+    min-height: 44px;
+    padding: 7px 10px;
+    font-size: 13.5px;
+  }
+
+  .view-title { font-size: 20px; }
+  .mobile-table-list { gap: 12px; }
+  .mobile-group-header { font-size: 13px; padding: 7px 4px 0; }
+  .mobile-note-card { padding: 16px; gap: 10px; border-radius: 16px; }
+  .mobile-note-title { font-size: 16.5px; line-height: 1.4; }
+  .mobile-note-excerpt { font-size: 14px; line-height: 1.5; }
+  .mobile-note-bottom { gap: 8px; padding-top: 8px; }
+  .vitality-pill { font-size: 12.5px; padding: 4px 9px; }
+  .status-select, .focus-btn { font-size: 13px; padding: 7px 10px; }
+  .key-badge { font-size: 12px; }
+  .jira-group-row td { font-size: 13px; }
+  .pagination-bar { gap: 8px; }
+  .popover-menu button { min-height: 44px; font-size: 14px; }
+
+  .settings-view {
+    padding: 18px 14px calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+    gap: 16px !important;
+  }
+  .settings-view [style*="font-size: 12px"],
+  .settings-view [style*="font-size: 12.5px"],
+  .settings-view [style*="font-size: 13px"] { font-size: 14px !important; }
+  .theme-choice { min-height: 44px; padding: 8px 11px; font-size: 14px; }
+
+  /* Treat the task editor as a focused full-screen flow on phones. */
+  .app-root.has-zen-editor .top-chrome { display: none; }
+  .zen-header { padding: 8px 10px; gap: 6px; }
+  .zen-sheet-content { padding: 14px !important; gap: 12px !important; }
+  .zen-title-input { width: 100%; min-height: 52px; padding: 8px 0; font-size: 22px !important; }
+  .zen-body-field { display: flex; flex-direction: column; gap: 6px; }
+  .zen-body-label { font-size: 14px; font-weight: 600; color: var(--text-secondary); }
+  .zen-description {
+    min-height: 260px;
+    padding: 14px !important;
+    font-size: 18px !important;
+    line-height: 1.65 !important;
+  }
+  .zen-focus-strip { padding: 10px !important; gap: 10px !important; }
+  .zen-title-error { color: var(--danger); font-size: 14px; line-height: 1.4; }
+  .zen-draft-meta { display: none; }
+}

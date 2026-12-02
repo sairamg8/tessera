@@ -1,0 +1,81 @@
+/* Design Tokens & Base Resets (Obsidian Atelier + Warm Archival) */
+:root {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Fraunces", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --spark: #f59e0b;
+  --active: #38bdf8;
+  --crystal: #10b981;
+  --patina: #a89f91;
+  --danger: #ef4444;
+  --violet: #a78bfa;
+  --rose: #fb7185;
+}
+
+html[data-theme="obsidian"] {
+  --studio-bg: #05070b;
+  --bg-canvas: #0a0d14;
+  --bg-grid: rgba(255, 255, 255, 0.06);
+  --surface-1: rgba(18, 22, 33, 0.84);
+  --surface-2: rgba(26, 31, 46, 0.92);
+  --surface-solid: #151925;
+  --surface-card: rgba(21, 26, 39, 0.92);
+  --surface-hover: rgba(34, 41, 61, 0.96);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent-primary: #60a5fa;
+  --on-accent: #06101c;
+  --accent-glow: rgba(96, 165, 250, 0.22);
+  --shadow-card: 0 12px 32px -8px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --shadow-float: 0 18px 48px -12px rgba(0, 0, 0, 0.72);
+  --code-bg: #07090f;
+  --code-text: #e2e8f0;
+  --android-nav-bg: #161b26;
+  --android-pill: rgba(96, 165, 250, 0.2);
+}
+
+html[data-theme="archival"] {
+  --studio-bg: #ebe3d5;
+  --bg-canvas: #faf6ee;
+  --bg-grid: rgba(90, 72, 52, 0.08);
+  --surface-1: rgba(255, 252, 245, 0.92);
+  --surface-2: #f2ebe0;
+  --surface-solid: #fffdf8;
+  --surface-card: #ffffff;
+  --surface-hover: #f8f2e7;
+  --border-subtle: rgba(88, 72, 54, 0.11);
+  --border-strong: rgba(88, 72, 54, 0.22);
+  --text-primary: #2a241d;
+  --text-secondary: #685e52;
+  --text-muted: #938879;
+  --accent-primary: #d97736;
+  --on-accent: #fffdf8;
+  --accent-glow: rgba(217, 119, 54, 0.13);
+  --shadow-card: 0 8px 22px -8px rgba(72, 56, 38, 0.12), 0 0 0 1px rgba(88, 72, 54, 0.08);
+  --shadow-float: 0 16px 36px -12px rgba(72, 56, 38, 0.16);
+  --code-bg: #f3ece0;
+  --code-text: #342c24;
+  --android-nav-bg: #f2eadc;
+  --android-pill: rgba(217, 119, 54, 0.14);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  background: var(--studio-bg);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select, textarea { font-family: inherit; color: inherit; }
+.hidden { display: none !important; }

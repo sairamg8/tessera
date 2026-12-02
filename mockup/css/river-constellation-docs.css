@@ -1,0 +1,61 @@
+/* Constellation Graph, Temporal River Stream & Built-in Docs Lens */
+#constellationView {
+  background: radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.08), transparent 60%), var(--bg-canvas);
+}
+#constellationCanvas { width: 100%; height: 100%; display: block; }
+
+.constellation-hud {
+  position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 14px; padding: 7px 14px; border-radius: 999px;
+  background: var(--surface-1); border: 1px solid var(--border-subtle); backdrop-filter: blur(14px);
+  font-size: 12px; z-index: 20; white-space: nowrap;
+}
+.constellation-legend { display: flex; align-items: center; gap: 10px; color: var(--text-secondary); }
+.leg-item { display: flex; align-items: center; gap: 5px; }
+.leg-dot { width: 8px; height: 8px; border-radius: 50%; }
+.leg-dot.spark { background: var(--spark); }
+.leg-dot.active { background: var(--active); }
+.leg-dot.crystal { background: var(--crystal); }
+.leg-dot.patina { background: var(--patina); }
+
+.recenter-graph-btn {
+  border: 1px solid var(--border-strong); background: var(--surface-2);
+  padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+}
+.graph-tooltip {
+  position: absolute; pointer-events: none; max-width: 240px; padding: 9px 12px; border-radius: 10px;
+  background: var(--surface-solid); border: 1px solid var(--border-strong); box-shadow: var(--shadow-float); font-size: 12px; z-index: 30;
+}
+
+#riverView { overflow-y: auto; padding: 116px 24px 48px; }
+html[data-platform="desktop"] #riverView { padding-top: 146px; }
+html[data-chrome="hidden"] #riverView { padding-top: 26px !important; padding-bottom: 32px !important; }
+@media (max-width: 1260px) { #riverView { padding-top: 156px; } }
+
+.river-container { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+.river-group-title { display: flex; align-items: center; gap: 10px; font-family: var(--font-serif); font-size: 20px; font-weight: 600; margin: 0 0 12px; }
+.river-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 14px; }
+
+.river-card {
+  border-radius: 16px; padding: 14px 16px; background: var(--surface-card); box-shadow: var(--shadow-card);
+  border-left: 4px solid var(--accent-primary); display: flex; flex-direction: column; gap: 8px; cursor: pointer;
+}
+.river-card:hover { transform: translateY(-2px); }
+.river-card[data-vitality="spark"] { border-left-color: var(--spark); }
+.river-card[data-vitality="crystallized"] { border-left-color: var(--crystal); }
+.river-card[data-vitality="patina"] { border-left-color: var(--patina); opacity: 0.78; }
+.river-card-actions { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 6px; font-size: 11px; color: var(--text-muted); }
+.river-mini-btn { border: 1px solid var(--border-subtle); background: var(--surface-2); padding: 3px 8px; border-radius: 7px; font-size: 11px; cursor: pointer; }
+
+/* Built-in Docs Lens */
+html[data-view="whiteboard"] .time-filter-bar,
+html[data-view="docs"] .time-filter-bar { display: none !important; }
+
+#docsView { overflow-y: auto; padding: 78px 24px 42px; }
+html[data-platform="desktop"][data-view="docs"] #docsView { padding-top: 112px; }
+html[data-chrome="hidden"] #docsView { padding-top: 26px !important; }
+.docs-container { max-width: 980px; margin: 0 auto; padding-bottom: 36px; display: flex; flex-direction: column; gap: 18px; }
+.docs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; }
+.docs-card { border-radius: 16px; padding: 16px; background: var(--surface-card); box-shadow: var(--shadow-card); display: flex; flex-direction: column; gap: 8px; }
+.docs-card h3 { margin: 0; font-family: var(--font-serif); font-size: 17px; }
+.docs-card p, .docs-card li { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-secondary); }

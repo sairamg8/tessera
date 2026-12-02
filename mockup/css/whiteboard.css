@@ -1,0 +1,69 @@
+/* Whiteboard View: Task-Grouped Folders + Real @excalidraw/excalidraw Stage */
+#whiteboardView { padding-top: var(--wb-top-offset, 112px); }
+html[data-platform="desktop"] #whiteboardView { padding-top: var(--wb-top-offset, 148px); }
+html[data-chrome="hidden"] #whiteboardView { padding-top: 0; }
+
+.wb-layout { width: 100%; height: 100%; display: flex; }
+
+.wb-folder-sidebar {
+  width: 262px; border-right: 1px solid var(--border-subtle); background: var(--surface-1);
+  display: flex; flex-direction: column; padding: 10px 10px 14px; gap: 10px;
+  overflow-y: auto; flex-shrink: 0; transition: width 160ms ease, padding 160ms ease;
+}
+.wb-folder-sidebar.collapsed { width: 44px; padding: 10px 4px; align-items: center; overflow: hidden; }
+.wb-folder-sidebar.collapsed .wb-head-label,
+.wb-folder-sidebar.collapsed .wb-head-action,
+.wb-folder-sidebar.collapsed .wb-active-meta,
+.wb-folder-sidebar.collapsed .wb-folder-tree { display: none; }
+
+.wb-sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; }
+.wb-collapse-btn {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; background: transparent;
+  color: var(--text-primary); font-weight: 700; font-size: 12.5px; padding: 4px 6px; border-radius: 7px; cursor: pointer;
+}
+.wb-collapse-btn:hover { background: var(--surface-hover); border-color: var(--border-subtle); }
+
+.wb-active-meta {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 9px;
+  border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border-subtle); font-size: 12px;
+}
+.wb-active-meta strong { line-height: 1.3; word-break: break-word; }
+
+.wb-folder-tree { display: flex; flex-direction: column; gap: 10px; }
+.wb-ws-group { display: flex; flex-direction: column; gap: 4px; }
+.wb-ws-folder-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; border: none; background: transparent;
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-muted);
+  padding: 4px 6px; border-radius: 6px; cursor: pointer; text-align: left;
+}
+.wb-ws-folder-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.wb-ws-folder-items { display: flex; flex-direction: column; gap: 5px; padding-left: 8px; }
+
+/* Task-Grouped Folder Node inside Workspace */
+.wb-task-folder { display: flex; flex-direction: column; gap: 2px; border-left: 2px solid var(--border-subtle); padding-left: 6px; }
+.wb-task-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  font-size: 11px; font-weight: 600; color: var(--text-secondary); padding: 2px 4px;
+}
+.wb-task-head-label { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-task-add-btn {
+  border: none; background: var(--surface-2); color: var(--text-secondary); border-radius: 6px;
+  padding: 1px 6px; font-size: 11px; font-weight: 700; cursor: pointer; flex-shrink: 0;
+}
+.wb-task-add-btn:hover { color: var(--accent-primary); background: var(--accent-glow); }
+
+.wb-board-row { display: flex; align-items: center; gap: 4px; }
+.wb-board-btn {
+  flex: 1; min-width: 0; text-align: left; border: 1px solid transparent; background: transparent; color: var(--text-secondary);
+  padding: 5px 8px; border-radius: 8px; font-size: 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 6px;
+}
+.wb-board-btn span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-board-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.wb-board-btn.active { background: var(--accent-glow); color: var(--accent-primary); border-color: rgba(217, 119, 54, 0.3); font-weight: 600; }
+
+.wb-board-row .pill-close-btn { opacity: 0; transition: opacity 120ms ease; }
+.wb-board-row:hover .pill-close-btn { opacity: 1; }
+
+.wb-main-area { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.wb-excalidraw-stage { flex: 1; width: 100%; height: 100%; position: relative; min-width: 0; min-height: 0; }
+.wb-excalidraw-stage .excalidraw { width: 100%; height: 100%; }

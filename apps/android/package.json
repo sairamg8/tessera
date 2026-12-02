@@ -1,0 +1,17 @@
+{
+  "name": "@tessera/android",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "sync": "npm --prefix ../.. run build && cap sync android",
+    "build:apk": "npm run sync && cd android && ./gradlew assembleDebug",
+    "build:release": "npm run sync && cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.3"
+  }
+}
