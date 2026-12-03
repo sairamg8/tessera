@@ -12,6 +12,7 @@ interface BoardPanelProps {
   filteredItems: TesseraItem[];
   boardTabs: BoardTab[];
   activeFocus: ActiveFocusState | null;
+  androidUi?: boolean;
   askDialog: (config: DialogConfig) => Promise<DialogResult | null>;
   setSnapshot: Dispatch<SetStateAction<TesseraSnapshot>>;
   applyItemUpdateWithWip: (id: string, patch: Partial<TesseraItem>) => void;
@@ -21,7 +22,7 @@ interface BoardPanelProps {
 }
 
 export function BoardPanel({
-  prefs, setPrefs, snapshot, filteredItems, boardTabs, activeFocus, askDialog,
+  prefs, setPrefs, snapshot, filteredItems, boardTabs, activeFocus, androidUi = false, askDialog,
   setSnapshot, applyItemUpdateWithWip, openItemInZen, handleStartFocus, openNewDraftInZen
 }: BoardPanelProps) {
   return (
@@ -33,6 +34,7 @@ export function BoardPanel({
             boardTabs={boardTabs}
             activeBoardTabId={prefs.activeBoardTabId ?? boardTabs[0]?.id ?? "workflow"}
             activeFocus={activeFocus}
+            androidUi={androidUi}
             onSelectTab={(tabId) => setPrefs((p) => ({ ...p, activeBoardTabId: tabId }))}
             onAddTab={async () => {
               const res = await askDialog({

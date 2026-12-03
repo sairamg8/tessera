@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --port 5173",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
-    "test": "node --experimental-strip-types --test tests/driveSync.test.ts tests/zenDraftRecovery.test.ts",
+    "test": "node --experimental-strip-types --test tests/driveSync.test.ts tests/zenDraftRecovery.test.ts tests/androidUi.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "preview": "vite preview --port 5173",
     "start": "node server/prodServer.mjs"

@@ -9,6 +9,7 @@ interface BoardViewProps {
   boardTabs: BoardTab[];
   activeBoardTabId: string;
   activeFocus: ActiveFocusState | null;
+  androidUi?: boolean;
   onSelectTab: (tabId: string) => void;
   onAddTab: () => void;
   onDeleteTab: (tabId: string) => void;
@@ -26,6 +27,7 @@ export function BoardView({
   boardTabs,
   activeBoardTabId,
   activeFocus,
+  androidUi = false,
   onSelectTab,
   onAddTab,
   onDeleteTab,
@@ -38,7 +40,11 @@ export function BoardView({
 }: BoardViewProps) {
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [activeAndroidCol, setActiveAndroidCol] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const colRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const pillRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -54,6 +60,48 @@ export function BoardView({
   const activeTab = visibleTabs.find((t) => t.id === activeBoardTabId) ?? visibleTabs[0];
   const boardAxis = activeTab?.field ?? "status";
   const columns = activeTab?.columns ?? [];
+  const colKeysSig = columns.map((c) => c.key).join("|");
+  const selectedColKey =
+    activeAndroidCol && columns.some((c) => c.key === activeAndroidCol)
+      ? activeAndroidCol
+      : columns[0]?.key ?? null;
+
+  useEffect(() => {
+    if (!androidUi) return;
+    setActiveAndroidCol(columns[0]?.key ?? null);
+    if (gridRef.current) gridRef.current.scrollLeft = 0;
+  }, [androidUi, activeBoardTabId, colKeysSig]);
+
+  useEffect(() => {
+    if (!androidUi || !gridRef.current || typeof IntersectionObserver === "undefined") return;
+    const root = gridRef.current;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let bestKey: string | null = null;
+        let bestRatio = 0;
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio >= bestRatio) {
+            bestRatio = entry.intersectionRatio;
+            bestKey = (entry.target as HTMLElement).dataset.colKey ?? null;
+          }
+        }
+        if (bestKey && bestRatio >= 0.55) {
+          setActiveAndroidCol(bestKey);
+        }
+      },
+      { root, threshold: [0.55, 0.75] }
+    );
+    for (const col of columns) {
+      const node = colRefs.current[col.key];
+      if (node) observer.observe(node);
+    }
+    return () => observer.disconnect();
+  }, [androidUi, activeBoardTabId, colKeysSig]);
+
+  useEffect(() => {
+    if (!androidUi || !selectedColKey) return;
+    pillRefs.current[selectedColKey]?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }, [androidUi, selectedColKey]);
 
   return (
     <div className="scroll-view">
@@ -131,13 +179,43 @@ export function BoardView({
                 + Add Column
               </button>
             )}
-            <button type="button" className="primary-btn" onClick={() => onCreateInColumn(boardAxis, columns[0]?.key ?? "todo")}>
+            <button type="button" className="primary-btn board-toolbar-create-btn" onClick={() => onCreateInColumn(boardAxis, columns[0]?.key ?? "todo")}>
               <Plus size={14} /> Create Card
             </button>
           </div>
         </div>
 
-        <div className="kanban-grid">
+        {androidUi && columns.length > 0 && (
+          <div className="android-board-col-strip" role="tablist" aria-label="Board Columns">
+            {columns.map((col) => {
+              const count = items.filter((item) =>
+                boardAxis === "status" ? (item.status || "todo") === col.key : (item.vitality || "spark") === col.key
+              ).length;
+              const isActive = selectedColKey === col.key;
+              return (
+                <button
+                  key={col.key}
+                  ref={(el) => {
+                    pillRefs.current[col.key] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  className={`android-board-col-pill ${isActive ? "active" : ""}`}
+                  onClick={() => {
+                    setActiveAndroidCol(col.key);
+                    colRefs.current[col.key]?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+                  }}
+                >
+                  <span>{col.label}</span>
+                  <span className="android-board-col-count">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div ref={gridRef} className="kanban-grid">
           {columns.map((col) => {
             const colItems = items.filter((item) =>
               boardAxis === "status" ? (item.status || "todo") === col.key : (item.vitality || "spark") === col.key
@@ -151,6 +229,10 @@ export function BoardView({
             return (
               <div
                 key={col.key}
+                data-col-key={col.key}
+                ref={(el) => {
+                  colRefs.current[col.key] = el;
+                }}
                 className={`kanban-col ${dragOverCol === col.key ? "drag-over" : ""}`}
                 onDragOver={(e) => {
                   e.preventDefault();

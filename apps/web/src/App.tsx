@@ -16,10 +16,13 @@ import { useDriveSyncEffects } from "./hooks/useDriveSyncEffects";
 import { useDeviceCodePolling } from "./hooks/useDeviceCodePolling";
 import { useFocusPlatform } from "./hooks/useFocusPlatform";
 import { useAndroidBackHandler } from "./hooks/useAndroidBackHandler";
+import { useAndroidUi } from "./hooks/useAndroidUi";
 import { useWorkspaceReset } from "./hooks/useWorkspaceReset";
 import { SyncOverlays } from "./components/SyncOverlays";
 import { AppStage } from "./components/AppStage";
 import { AppChrome } from "./components/AppChrome";
+import { AndroidBottomNav } from "./components/AndroidBottomNav";
+import { AndroidFab } from "./components/AndroidFab";
 import { ConflictOverlay } from "./components/ConflictOverlay";
 import { AttachmentPreviewModal, CommandPaletteModal, NewBoardWizardModal, ToneSettingsModal } from "./components/Modals";
 
@@ -144,10 +147,20 @@ export function App() {
   });
 
   const activeFocusItem = useFocusPlatform(snapshot, activeFocus, setActiveFocus, setSnapshot, toneSettings, showToast, storageHydrated);
+  const {
+    androidUi,
+    moreSheetOpen,
+    setMoreSheetOpen,
+    focusSheetOpen,
+    setFocusSheetOpen
+  } = useAndroidUi(Boolean(activeFocus && activeFocusItem), Boolean(zenTarget));
+
   useAndroidBackHandler({
     dialogConfig, closeDialog, previewAttachment, setPreviewAttachment, pendingConflicts,
     setPendingConflicts, boardWizardOpen, setBoardWizardOpen, tonesOpen, setTonesOpen,
-    syncOpen, setSyncOpen, cmdOpen, setCmdOpen, zenTarget, attemptCloseZen
+    syncOpen, setSyncOpen, cmdOpen, setCmdOpen,
+    focusSheetOpen, setFocusSheetOpen, moreSheetOpen, setMoreSheetOpen,
+    zenTarget, attemptCloseZen
   });
 
   // Sync live Zen target item when snapshot updates externally
@@ -167,7 +180,7 @@ export function App() {
   });
 
   return (
-    <div className={`app-root ${activeFocus && activeFocusItem ? "has-active-focus" : ""} ${zenTarget ? "has-zen-editor" : ""}`}>
+    <div className={`app-root ${androidUi ? "is-android-ui" : ""} ${prefs.controlsHidden ? "has-hidden-controls" : ""} ${activeFocus && activeFocusItem ? "has-active-focus" : ""} ${zenTarget ? "has-zen-editor" : ""}`}>
       <AppChrome
         prefs={prefs}
         setPrefs={setPrefs}
@@ -189,6 +202,7 @@ export function App() {
 
       <AppStage {...{
         prefs, setPrefs, snapshot, filteredItems, workspaceClusters, boardTabs, activeFocus,
+        androidUi, focusSheetOpen, setFocusSheetOpen,
         askDialog, commitNewItem, showToast, openNewDraftInZen, applyItemUpdateWithWip,
         openItemInZen, handleStartFocus, setSnapshot, workspaceItems, deskTabs, zenTarget,
         handleCreateTether, handleEditTether, workspaceSessions, boardWizardPreset,
@@ -201,6 +215,23 @@ export function App() {
         activeFocusItem, handleHoldOrBlockFocus, handleCompleteFocus, handleExtendFocus,
         handleStopFocus
       }} />
+
+      {androidUi && !zenTarget && (
+        <>
+          <AndroidFab
+            visible={prefs.view === "table" || prefs.view === "board"}
+            label={prefs.view === "board" ? "New Card" : "New Note"}
+            onClick={() => void openNewDraftInZen({ status: "todo", vitality: "spark" })}
+          />
+          <AndroidBottomNav
+            prefs={prefs}
+            setPrefs={setPrefs}
+            moreSheetOpen={moreSheetOpen}
+            setMoreSheetOpen={setMoreSheetOpen}
+            setSyncOpen={setSyncOpen}
+          />
+        </>
+      )}
 
       <SyncOverlays
         dialogConfig={dialogConfig}

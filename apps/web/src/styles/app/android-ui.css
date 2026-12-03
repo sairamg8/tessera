@@ -1,0 +1,708 @@
+/* ==========================================================================
+   Tessera Flow — Android-Only Native UI Redesign
+   Strictly scoped under .app-root.is-android-ui so Desktop/Web is 100% untouched.
+   ========================================================================== */
+
+@keyframes androidSheetSlideUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes androidFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes androidPulseDot {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.65;
+  }
+}
+
+.app-root.is-android-ui {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  overscroll-behavior: contain;
+  --android-nav-height: 64px;
+  --android-focus-height: 62px;
+}
+
+.app-root.is-android-ui button:not(.excalidraw button),
+.app-root.is-android-ui [role="button"]:not(.excalidraw [role="button"]) {
+  transition: scale 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+}
+
+.app-root.is-android-ui button:not(.excalidraw button):active:not(:disabled) {
+  scale: 0.97;
+}
+
+/* 1. Streamlined Top Chrome: hide 8-tab horizontal strip (replaced by Bottom Nav + More Sheet) */
+.app-root.is-android-ui .lens-switcher {
+  display: none !important;
+}
+
+/* Hide desktop "Show Controls (H)" floating pill on Android — More -> Show Bar is always in Bottom Nav */
+.app-root.is-android-ui .restore-chrome-btn {
+  display: none !important;
+}
+
+/* Preserve Android status bar safe-area when Top Bar is hidden */
+.app-root.is-android-ui.has-hidden-controls .stage-main {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.app-root.is-android-ui .top-chrome {
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-solid);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.app-root.is-android-ui .top-nav-row {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.app-root.is-android-ui .brand-group {
+  min-width: 0;
+  flex: 1;
+  gap: 8px;
+}
+
+.app-root.is-android-ui .app-logo {
+  flex-shrink: 0;
+}
+
+.app-root.is-android-ui .cmd-btn {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border-color: transparent;
+  padding: 8px 12px;
+}
+
+.app-root.is-android-ui .icon-btn {
+  border-radius: 12px;
+  background: var(--surface-2);
+  border-color: transparent;
+}
+
+.app-root.is-android-ui .workspace-tabs-row {
+  gap: 6px;
+}
+
+.app-root.is-android-ui .ws-switch-btn,
+.app-root.is-android-ui .wip-indicator-btn {
+  border-radius: 999px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+/* Hide duplicate top-toolbar Create CTAs when thumb-zone AndroidFab is active */
+.app-root.is-android-ui .table-toolbar-right > .primary-btn,
+.app-root.is-android-ui .board-toolbar-create-btn {
+  display: none !important;
+}
+
+/* 2. Stage, Scroll & Whiteboard Clearance above Bottom Nav (and Active Focus Mini-Pill) */
+.app-root.is-android-ui .scroll-view {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  padding: 12px 14px calc(var(--android-nav-height) + 86px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui.has-active-focus .scroll-view {
+  padding-bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 96px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui .settings-view {
+  padding: 14px 14px calc(var(--android-nav-height) + 32px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+.app-root.is-android-ui.has-active-focus .settings-view {
+  padding-bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 42px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+/* Excalidraw Whiteboard & Folder Drawer clearance so Bottom Nav + Focus Pill never cover canvas controls */
+.app-root.is-android-ui .whiteboard-shell {
+  padding-bottom: calc(var(--android-nav-height) + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui.has-active-focus .whiteboard-shell {
+  padding-bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 12px + env(safe-area-inset-bottom, 0px));
+}
+
+/* 3. Polished Android Cards & Quick-Add */
+.app-root.is-android-ui .mobile-note-card,
+.app-root.is-android-ui .kanban-card {
+  border-radius: 18px;
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.app-root.is-android-ui .mobile-quick-add {
+  border-radius: 16px;
+  padding: 6px 8px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+/* 4. Board View Column Quick-Jump Pills */
+.android-board-col-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0 4px;
+}
+
+.android-board-col-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.android-board-col-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px !important;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font-size: 13px !important;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.android-board-col-pill.active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--on-accent);
+}
+
+.android-board-col-count {
+  font-family: var(--font-mono);
+  font-size: 11px !important;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+}
+
+.android-board-col-pill.active .android-board-col-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: var(--on-accent);
+}
+
+.app-root.is-android-ui .kanban-col {
+  border-radius: 18px;
+  max-height: max(260px, calc(100dvh - 300px));
+}
+
+.app-root.is-android-ui.has-active-focus .kanban-col {
+  max-height: max(220px, calc(100dvh - 360px));
+}
+
+/* 5. Desk HUD, Constellation Hint & Non-Blocking Top Toast */
+.app-root.is-android-ui .desk-hud {
+  right: 12px;
+  bottom: calc(var(--android-nav-height) + 12px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui.has-active-focus .desk-hud {
+  bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 22px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui .constellation-hint {
+  bottom: calc(var(--android-nav-height) + 12px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui.has-active-focus .constellation-hint {
+  bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 22px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui .toast-pill {
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  bottom: auto !important;
+  left: 14px;
+  right: 14px;
+  border-radius: 14px;
+  padding: 10px 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* 6. Material 3 Bottom Navigation Bar */
+.android-bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: var(--surface-solid);
+  border-top: 1px solid var(--border-subtle);
+  box-shadow: 0 -6px 24px -12px rgba(0, 0, 0, 0.18);
+}
+
+.android-nav-item {
+  flex: 1;
+  min-width: 0;
+  min-height: 50px !important;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+
+.android-nav-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 30px;
+  border-radius: 999px;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.android-nav-item.active .android-nav-pill {
+  background: var(--accent-glow);
+  color: var(--accent-primary);
+}
+
+.android-nav-label {
+  font-size: 11.5px !important;
+  font-weight: 700;
+  line-height: 1;
+  color: inherit;
+}
+
+.android-nav-item.active .android-nav-label {
+  color: var(--accent-primary);
+}
+
+/* 7. Thumb-Zone Floating Action Button */
+.android-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--android-nav-height) + 16px + env(safe-area-inset-bottom, 0px));
+  z-index: 58;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 52px !important;
+  padding: 0 18px;
+  border: none;
+  border-radius: 16px;
+  background: var(--accent-primary);
+  color: var(--on-accent);
+  font-size: 14px !important;
+  font-weight: 700;
+  box-shadow: var(--shadow-float);
+  cursor: pointer;
+}
+
+.app-root.is-android-ui.has-active-focus .android-fab {
+  bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 26px + env(safe-area-inset-bottom, 0px));
+}
+
+/* 8. Docked 1-Line Focus Mini-Player Pill */
+.android-focus-mini {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--android-nav-height) + 8px + env(safe-area-inset-bottom, 0px));
+  z-index: 59;
+  min-height: 56px;
+  padding: 6px 8px 6px 10px;
+  border-radius: 16px;
+  background: var(--surface-solid);
+  border: 1.5px solid var(--crystal);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.android-focus-mini.overtime,
+.android-focus-mini.time-up {
+  border-color: var(--spark);
+}
+
+.android-focus-mini-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 4px 2px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.android-focus-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--crystal);
+  animation: androidPulseDot 1.8s ease-in-out infinite;
+}
+
+.android-focus-dot.overtime,
+.android-focus-dot.time-up {
+  background: var(--spark);
+}
+
+.android-focus-dot.paused {
+  animation: none;
+  opacity: 0.55;
+}
+
+.android-focus-mini-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.android-focus-mini-title {
+  font-size: 13.5px !important;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.android-focus-mini-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px !important;
+}
+
+.android-focus-mini-time {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--crystal);
+}
+
+.android-focus-mini-time.overtime,
+.android-focus-mini-time.time-up {
+  color: var(--spark);
+}
+
+.android-focus-mini-hint,
+.android-focus-mini-chevron {
+  color: var(--text-muted);
+  font-size: 11.5px !important;
+}
+
+.android-focus-mini-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.android-focus-mini-btn {
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px !important;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.android-focus-mini-btn.time-up-cta {
+  border-color: var(--spark);
+  color: var(--spark);
+}
+
+.android-focus-ot-tag {
+  font-size: 11.5px !important;
+  font-weight: 800;
+  font-family: var(--font-mono);
+}
+
+.android-focus-mini-btn.primary {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--on-accent);
+}
+
+/* Hide Mini-Focus Pill while full-screen Zen Editor is open so it never blocks Save/typing */
+.app-root.is-android-ui.has-zen-editor .android-focus-mini {
+  display: none;
+}
+
+/* 9. Native Slide-Up Bottom Sheets (More Sheet + Expanded Focus Sheet) */
+.android-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  background: rgba(12, 16, 24, 0.52);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: androidFadeIn 0.16s ease-out;
+}
+
+.android-sheet-panel {
+  width: 100%;
+  max-width: 540px;
+  max-height: 85dvh;
+  overflow-y: auto;
+  border-radius: 24px 24px 0 0;
+  background: var(--surface-solid);
+  border-top: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  padding: 10px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: androidSheetSlideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.android-sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  margin: 0 auto 2px;
+}
+
+.android-sheet-title {
+  font-size: 13px !important;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  padding: 0 2px;
+}
+
+/* More Sheet Grid */
+.android-more-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.android-more-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.android-more-card.active {
+  border-color: var(--accent-primary);
+  background: var(--accent-glow);
+}
+
+.android-more-icon {
+  color: var(--accent-primary);
+  margin-bottom: 4px;
+}
+
+.android-more-label {
+  font-size: 14.5px !important;
+  font-weight: 700;
+}
+
+.android-more-sub {
+  font-size: 12px !important;
+  color: var(--text-muted);
+}
+
+.android-more-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.android-more-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px !important;
+  padding: 8px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font-size: 12.5px !important;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Expanded Focus Sheet */
+.android-focus-sheet-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 4px 0 6px;
+}
+
+.android-focus-badge {
+  font-size: 11.5px !important;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(5, 150, 105, 0.14);
+  color: var(--crystal);
+}
+
+.android-focus-badge.overtime {
+  background: rgba(217, 119, 6, 0.16);
+  color: var(--spark);
+}
+
+.android-focus-sheet-clock {
+  font-family: var(--font-mono);
+  font-size: 38px !important;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--crystal);
+}
+
+.android-focus-sheet-clock.overtime {
+  color: var(--spark);
+}
+
+.android-focus-sheet-task {
+  font-size: 14.5px !important;
+  font-weight: 700;
+  color: var(--text-primary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.android-focus-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.android-focus-action-btn {
+  min-height: 48px !important;
+  justify-content: center;
+  border-radius: 14px;
+  font-weight: 700;
+}
+
+.android-focus-sheet-footer {
+  display: flex;
+  gap: 10px;
+}
+
+.android-focus-complete-btn {
+  flex: 1;
+  min-height: 50px !important;
+  justify-content: center;
+  border-radius: 14px;
+  font-size: 14.5px !important;
+}
+
+.android-focus-stop-btn {
+  min-height: 50px !important;
+  padding: 0 16px;
+  border-radius: 14px;
+  justify-content: center;
+}
+
+/* 10. Convert Existing Desktop Modals into Native Slide-Up Bottom Sheets on Android */
+.app-root.is-android-ui .modal-backdrop {
+  align-items: flex-end;
+  padding: 16px 0 0;
+  animation: androidFadeIn 0.16s ease-out;
+}
+
+.app-root.is-android-ui .modal-card {
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100dvh - 36px - env(safe-area-inset-top, 0px));
+  margin: 0 auto;
+  border-radius: 24px 24px 0 0;
+  border-bottom: none;
+  padding: 18px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  animation: androidSheetSlideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 11. Viewport-Clamped Popover Menus (Workspace, Timeframe, Board Tabs, Desk Filters) */
+.app-root.is-android-ui .popover-menu {
+  position: fixed !important;
+  left: 12px !important;
+  right: 12px !important;
+  top: auto !important;
+  bottom: calc(var(--android-nav-height) + 12px + env(safe-area-inset-bottom, 0px)) !important;
+  width: auto !important;
+  max-width: calc(100vw - 24px) !important;
+  max-height: 60dvh;
+  overflow-y: auto;
+  z-index: 105;
+  border-radius: 20px;
+  padding: 12px;
+  box-shadow: var(--shadow-float);
+  animation: androidSheetSlideUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app-root.is-android-ui .popover-menu button {
+  border-radius: 12px;
+  padding: 10px 12px;
+}

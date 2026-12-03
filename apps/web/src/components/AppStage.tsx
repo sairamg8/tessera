@@ -17,6 +17,7 @@ export type AppStageProps = Parameters<typeof TablePanel>[0]
 export function AppStage(props: AppStageProps) {
   const {
     prefs, setPrefs, snapshot, filteredItems, workspaceClusters, boardTabs, activeFocus,
+    androidUi, focusSheetOpen, setFocusSheetOpen,
     askDialog, commitNewItem, showToast, openNewDraftInZen, applyItemUpdateWithWip,
     openItemInZen, handleStartFocus, setSnapshot, workspaceItems, deskTabs, zenTarget,
     handleCreateTether, handleEditTether, workspaceSessions,
@@ -55,6 +56,7 @@ export function AppStage(props: AppStageProps) {
           filteredItems={filteredItems}
           boardTabs={boardTabs}
           activeFocus={activeFocus}
+          androidUi={androidUi}
           askDialog={askDialog}
           setSnapshot={setSnapshot}
           applyItemUpdateWithWip={applyItemUpdateWithWip}
@@ -155,6 +157,9 @@ export function AppStage(props: AppStageProps) {
           handleCompleteFocus={handleCompleteFocus}
           handleExtendFocus={handleExtendFocus}
           handleStopFocus={handleStopFocus}
+          androidUi={androidUi}
+          focusSheetOpen={focusSheetOpen}
+          setFocusSheetOpen={setFocusSheetOpen}
         />
 
       </main>

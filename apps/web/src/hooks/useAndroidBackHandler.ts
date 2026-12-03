@@ -17,6 +17,10 @@ interface AndroidBackDependencies {
   setSyncOpen: (open: boolean) => void;
   cmdOpen: boolean;
   setCmdOpen: (open: boolean) => void;
+  focusSheetOpen: boolean;
+  setFocusSheetOpen: (open: boolean) => void;
+  moreSheetOpen: boolean;
+  setMoreSheetOpen: (open: boolean) => void;
   zenTarget: { item: TesseraItem; isNew: boolean } | null;
   attemptCloseZen: () => Promise<boolean>;
 }
@@ -25,6 +29,7 @@ export function useAndroidBackHandler({
   dialogConfig, closeDialog, previewAttachment, setPreviewAttachment,
   pendingConflicts, setPendingConflicts, boardWizardOpen, setBoardWizardOpen,
   tonesOpen, setTonesOpen, syncOpen, setSyncOpen, cmdOpen, setCmdOpen,
+  focusSheetOpen, setFocusSheetOpen, moreSheetOpen, setMoreSheetOpen,
   zenTarget, attemptCloseZen
 }: AndroidBackDependencies) {
   useEffect(() => {
@@ -58,6 +63,14 @@ export function useAndroidBackHandler({
         setCmdOpen(false);
         return true;
       }
+      if (focusSheetOpen) {
+        setFocusSheetOpen(false);
+        return true;
+      }
+      if (moreSheetOpen) {
+        setMoreSheetOpen(false);
+        return true;
+      }
       if (zenTarget) {
         void attemptCloseZen();
         return true;
@@ -76,6 +89,10 @@ export function useAndroidBackHandler({
     tonesOpen,
     syncOpen,
     cmdOpen,
+    focusSheetOpen,
+    setFocusSheetOpen,
+    moreSheetOpen,
+    setMoreSheetOpen,
     zenTarget,
     attemptCloseZen
   ]);
