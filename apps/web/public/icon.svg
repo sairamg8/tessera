@@ -1,8 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="28" fill="#f5efe6" />
-  <rect x="8" y="8" width="112" height="112" rx="22" fill="#fffaf3" stroke="#d8cfc0" stroke-width="3" />
-  <rect x="24" y="26" width="36" height="36" rx="10" fill="#d97736" />
-  <rect x="68" y="26" width="36" height="36" rx="10" fill="#2f855a" opacity="0.9" />
-  <rect x="24" y="70" width="36" height="32" rx="10" fill="#2b6cb0" opacity="0.9" />
-  <rect x="68" y="70" width="36" height="32" rx="10" fill="#b7791f" opacity="0.9" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <radialGradient id="flexpomo-bg" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#12243F" />
+      <stop offset="100%" stop-color="#091122" />
+    </radialGradient>
+  </defs>
+  <circle cx="64" cy="64" r="59" fill="url(#flexpomo-bg)" stroke="#8CF3FF" stroke-width="6.4" />
+  <circle cx="64" cy="64" r="38" stroke="#00E5FF" stroke-width="8" />
+  <circle cx="64" cy="64" r="15" fill="#00F0FF" />
 </svg>

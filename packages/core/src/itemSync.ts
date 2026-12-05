@@ -58,6 +58,8 @@ export function canonicalItemContent(item: TesseraItem | null | undefined): stri
       name: a.name,
       size: a.size,
       type: a.type,
+      localPath: a.localPath ?? null,
+      source: a.source ?? "file",
       dataLen: a.dataUrl?.length ?? 0,
       dataHash: a.dataUrl ? hashStringFnv1a(a.dataUrl) : ""
     })),
@@ -130,6 +132,29 @@ export function mergeItems3Way(
   const conflicts: SyncConflict[] = [];
   const stats: SyncDirectionStats = { cloudToLocal: 0, localToCloud: 0, autoResolved: 0 };
 
+  const appendConflictCopy = (loser: TesseraItem, baseId: string) => {
+    const copyId = `${baseId}_copy_${loser.updatedAt}`;
+    if (localMap.has(copyId) || remoteMap.has(copyId)) return;
+    const usedKeys = new Set([
+      ...Array.from(localMap.values()).map((i) => i.key),
+      ...Array.from(remoteMap.values()).map((i) => i.key),
+      ...out.map((i) => i.key)
+    ]);
+    let copyKey = `${loser.key}-COPY`;
+    let suffix = 2;
+    while (usedKeys.has(copyKey)) {
+      copyKey = `${loser.key}-COPY-${suffix++}`;
+    }
+    out.push({
+      ...loser,
+      id: copyId,
+      key: copyKey,
+      deletedAt: undefined,
+      title: `${loser.title} (Conflict Copy)`,
+      tags: Array.from(new Set([...(loser.tags ?? []), "conflict-copy"]))
+    });
+  };
+
   for (const id of allIds) {
     const b = baseMap.get(id) ?? null;
     const l = localMap.get(id) ?? null;
@@ -157,21 +182,52 @@ export function mergeItems3Way(
     const sessionSum = sessionMinutesByItem.get(id) ?? 0;
     const reconciledLogged = Math.max(localItem.loggedMin || 0, remoteItem.loggedMin || 0, sessionSum);
 
-    // Tombstone wins by updatedAt
-    if (localItem.deletedAt || remoteItem.deletedAt) {
-      const remoteNewer = remoteItem.updatedAt > localItem.updatedAt;
-      const winner = remoteNewer ? remoteItem : localItem;
-      if (canonicalItemContent(localItem) !== canonicalItemContent(remoteItem)) {
-        if (remoteNewer) stats.cloudToLocal += 1;
-        else stats.localToCloud += 1;
-      }
-      out.push({ ...winner, loggedMin: reconciledLogged });
-      continue;
-    }
-
     const lHash = canonicalItemContent(localItem);
     const rHash = canonicalItemContent(remoteItem);
     const bHash = canonicalItemContent(b);
+    const localChanged = !b || lHash !== bHash;
+    const remoteChanged = !b || rHash !== bHash;
+
+    // Tombstone handling: respect 3-way directionality and prompt/copy policies on Delete vs Edit collisions
+    if (localItem.deletedAt || remoteItem.deletedAt) {
+      const remoteNewer = remoteItem.updatedAt > localItem.updatedAt;
+      if (localItem.deletedAt && remoteItem.deletedAt) {
+        const winner = remoteNewer ? remoteItem : localItem;
+        out.push({ ...winner, loggedMin: reconciledLogged });
+        continue;
+      }
+      if (localChanged && !remoteChanged) {
+        stats.localToCloud += 1;
+        out.push({ ...localItem, loggedMin: reconciledLogged });
+        continue;
+      }
+      if (!localChanged && remoteChanged) {
+        stats.cloudToLocal += 1;
+        out.push({ ...remoteItem, loggedMin: reconciledLogged });
+        continue;
+      }
+      if (policy === "prompt") {
+        conflicts.push({
+          itemId: localItem.id,
+          itemKey: localItem.key,
+          baseItem: b,
+          localItem,
+          remoteItem
+        });
+        out.push({ ...localItem, loggedMin: reconciledLogged });
+        continue;
+      }
+      const winner = remoteNewer ? remoteItem : localItem;
+      const loser = winner === remoteItem ? localItem : remoteItem;
+      stats.autoResolved += 1;
+      if (remoteNewer) stats.cloudToLocal += 1;
+      else stats.localToCloud += 1;
+      out.push({ ...winner, loggedMin: reconciledLogged });
+      if (policy === "copy" && winner.deletedAt && !loser.deletedAt) {
+        appendConflictCopy(loser, id);
+      }
+      continue;
+    }
 
     // Identical content
     if (lHash === rHash) {
@@ -179,9 +235,6 @@ export function mergeItems3Way(
       out.push({ ...winner, loggedMin: reconciledLogged });
       continue;
     }
-
-    const localChanged = !b || lHash !== bHash;
-    const remoteChanged = !b || rHash !== bHash;
 
     // Fast-forward: only local changed since base (Local -> Cloud)
     if (localChanged && !remoteChanged) {
@@ -249,26 +302,7 @@ export function mergeItems3Way(
       else stats.localToCloud += 1;
       out.push(merged);
       const loser = winner === remoteItem ? localItem : remoteItem;
-      const copyId = `${id}_copy_${loser.updatedAt}`;
-      if (!localMap.has(copyId) && !remoteMap.has(copyId)) {
-        const usedKeys = new Set([
-          ...Array.from(localMap.values()).map((i) => i.key),
-          ...Array.from(remoteMap.values()).map((i) => i.key),
-          ...out.map((i) => i.key)
-        ]);
-        let copyKey = `${loser.key}-COPY`;
-        let suffix = 2;
-        while (usedKeys.has(copyKey)) {
-          copyKey = `${loser.key}-COPY-${suffix++}`;
-        }
-        out.push({
-          ...loser,
-          id: copyId,
-          key: copyKey,
-          title: `${loser.title} (Conflict Copy)`,
-          tags: Array.from(new Set([...(loser.tags ?? []), "conflict-copy"]))
-        });
-      }
+      appendConflictCopy(loser, id);
       continue;
     }
 

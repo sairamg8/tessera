@@ -70,8 +70,13 @@ export function useDeviceCodePolling({
         }
         setPendingDeviceAuth(null);
         showToastRef.current(pollRes.error || "Google sign-in failed");
-      } catch {
-        // Keep polling across transient WebView/background network glitches
+      } catch (err) {
+        if (!(err instanceof TypeError)) {
+          setPendingDeviceAuth(null);
+          const msg = typeof err === "string" ? err : err instanceof Error ? err.message : "Google sign-in failed";
+          showToastRef.current(msg || "Google sign-in failed");
+        }
+        // Keep polling across transient WebView/background network glitches (TypeError)
       } finally {
         inFlight = false;
       }

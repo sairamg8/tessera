@@ -2,6 +2,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { useCallback } from "react";
 import type { ActiveFocusState, AppPreferences, TesseraItem, TesseraSnapshot, TaskStatus } from "@tessera/core";
 import { computeActiveElapsedMs, finalizeFocusSession, pauseActiveFocus, updateActiveFocusDuration } from "@tessera/core";
+import type { ShowToastOptions } from "./useAppState";
 
 interface ItemUpdateDependencies {
   prefs: AppPreferences;
@@ -9,7 +10,7 @@ interface ItemUpdateDependencies {
   activeFocusRef: MutableRefObject<ActiveFocusState | null>;
   setActiveFocus: Dispatch<SetStateAction<ActiveFocusState | null>>;
   setSnapshot: Dispatch<SetStateAction<TesseraSnapshot>>;
-  showToast: (message: string) => void;
+  showToast: (message: string, opts?: ShowToastOptions) => void;
 }
 
 export function useItemUpdate({ prefs, snapshotRef, activeFocusRef, setActiveFocus, setSnapshot, showToast }: ItemUpdateDependencies) {
@@ -27,6 +28,8 @@ export function useItemUpdate({ prefs, snapshotRef, activeFocusRef, setActiveFoc
       const autoHeldIds = new Set(autoHeld.map((it) => it.id));
 
       const curFocus = activeFocusRef.current;
+      const clearedFocus =
+        patch.status === "done" && curFocus && curFocus.itemId === id ? structuredClone(curFocus) : null;
       let loggedSession: ReturnType<typeof finalizeFocusSession> | null = null;
       let extraLoggedMin = 0;
 
@@ -74,9 +77,49 @@ export function useItemUpdate({ prefs, snapshotRef, activeFocusRef, setActiveFoc
         })
       }));
 
-      if (patch.status === "done") {
+      if (patch.status === "done" && existingItem.status !== "done") {
+        const previousStatus = existingItem.status;
+        const createdSessionId = loggedSession?.id ?? null;
         const loggedText = loggedSession ? ` · ${loggedSession.actualMinutes}m logged` : "";
-        showToast(`Completed ${existingItem.key}${loggedText}`);
+        showToast(`Completed ${existingItem.key}${loggedText}`, {
+          durationMs: 4000,
+          actionLabel: "Undo",
+          onAction: () => {
+            const undoAt = Date.now();
+            const currentItems = snapshotRef.current.items;
+            if (!currentItems.some((it) => it.id === id && !it.deletedAt)) return;
+            const singleWipNow = prefs.singleWipMode !== false;
+            const undoHeldIds =
+              singleWipNow && previousStatus === "inprogress"
+                ? new Set(currentItems.filter((it) => it.id !== id && !it.deletedAt && it.status === "inprogress").map((it) => it.id))
+                : new Set<string>();
+            const currentFocus = activeFocusRef.current;
+            if (currentFocus && undoHeldIds.has(currentFocus.itemId) && currentFocus.running) {
+              setActiveFocus((cur) => (cur ? pauseActiveFocus(cur, undoAt) : cur));
+            } else if (clearedFocus && !currentFocus) {
+              setActiveFocus(clearedFocus.running ? pauseActiveFocus(clearedFocus, now) : clearedFocus);
+            }
+            setSnapshot((prev) => ({
+              ...prev,
+              updatedAt: undoAt,
+              sessions: createdSessionId ? prev.sessions.filter((s) => s.id !== createdSessionId) : prev.sessions,
+              items: prev.items.map((it) => {
+                if (it.id === id) {
+                  return {
+                    ...it,
+                    status: previousStatus,
+                    loggedMin: Math.max(0, it.loggedMin - extraLoggedMin),
+                    updatedAt: undoAt
+                  };
+                }
+                if (undoHeldIds.has(it.id)) {
+                  return { ...it, status: "on_hold" as TaskStatus, updatedAt: undoAt };
+                }
+                return it;
+              })
+            }));
+          }
+        });
       }
 
       if (autoHeld.length > 0) {

@@ -75,9 +75,17 @@ export function AppChrome({
           <div className="top-nav-row">
             <div className="brand-group">
               <div className="app-logo">
-                <div className="logo-grid">
-                  <span /><span /><span /><span />
-                </div>
+                <svg className="brand-logo-mark" width="26" height="26" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <defs>
+                    <radialGradient id="tessera-flexpomo-bg" cx="50%" cy="50%" r="50%">
+                      <stop offset="0%" stopColor="#12243F" />
+                      <stop offset="100%" stopColor="#091122" />
+                    </radialGradient>
+                  </defs>
+                  <circle cx="32" cy="32" r="29.5" fill="url(#tessera-flexpomo-bg)" stroke="#8CF3FF" strokeWidth="3.2" />
+                  <circle cx="32" cy="32" r="19" stroke="#00E5FF" strokeWidth="4" />
+                  <circle cx="32" cy="32" r="7.5" fill="#00F0FF" />
+                </svg>
                 <span className="brand-name">Tessera Flow</span>
               </div>
               <button type="button" className="cmd-btn" onClick={() => setCmdOpen(true)} title="Jump or Run (Ctrl/Cmd + K)">
@@ -205,7 +213,7 @@ export function AppChrome({
                     id: wsId,
                     name: res.value.trim(),
                     icon: "📁",
-                    colorHex: "#64816d",
+                    colorHex: "#4f46e5",
                     isDefault: false,
                     sortOrder: prev.workspaces.length,
                     createdAt: now,

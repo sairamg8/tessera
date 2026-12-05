@@ -4,7 +4,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -14,7 +16,9 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.WindowMetrics;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -54,7 +58,7 @@ final class FocusBubbleController {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             layoutFlag,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         );
         bubbleParams.gravity = Gravity.TOP | Gravity.START;
@@ -130,12 +134,13 @@ final class FocusBubbleController {
                         int dx = (int) (event.getRawX() - initialTouchX);
                         int dy = (int) (event.getRawY() - initialTouchY);
                         if (Math.abs(dx) > 8 || Math.abs(dy) > 8) moved = true;
-                        int maxX = Math.max(0, owner.getResources().getDisplayMetrics().widthPixels - v.getWidth());
-                        int maxY = Math.max(0, owner.getResources().getDisplayMetrics().heightPixels - v.getHeight());
-                        bubbleParams.x = Math.max(0, Math.min(maxX, initialX + dx));
-                        bubbleParams.y = Math.max(0, Math.min(maxY, initialY + dy));
+                        clampBubblePosition(initialX + dx, initialY + dy, v.getWidth(), v.getHeight());
                         if (windowManager != null && bubbleView != null) {
-                            windowManager.updateViewLayout(bubbleView, bubbleParams);
+                            try {
+                                windowManager.updateViewLayout(bubbleView, bubbleParams);
+                            } catch (Exception ignored) {
+                                hide();
+                            }
                         }
                         return true;
                     case MotionEvent.ACTION_UP:
@@ -165,15 +170,35 @@ final class FocusBubbleController {
         }
     }
 
+    private void clampBubblePosition(int desiredX, int desiredY, int viewWidth, int viewHeight) {
+        if (bubbleParams == null) return;
+        int availWidth = owner.getResources().getDisplayMetrics().widthPixels;
+        int availHeight = owner.getResources().getDisplayMetrics().heightPixels;
+        if (windowManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                WindowMetrics metrics = windowManager.getMaximumWindowMetrics();
+                Rect bounds = metrics.getBounds();
+                Insets insets = metrics.getWindowInsets().getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
+                );
+                availWidth = Math.max(1, bounds.width() - insets.left - insets.right);
+                availHeight = Math.max(1, bounds.height() - insets.top - insets.bottom);
+            } catch (Exception ignored) {
+            }
+        }
+        int maxX = Math.max(0, availWidth - viewWidth);
+        int maxY = Math.max(0, availHeight - viewHeight);
+        bubbleParams.x = Math.max(0, Math.min(maxX, desiredX));
+        bubbleParams.y = Math.max(0, Math.min(maxY, desiredY));
+    }
+
     void onConfigurationChanged(Configuration newConfig) {
         if (windowManager != null && bubbleView != null && bubbleParams != null) {
-            int maxX = Math.max(0, owner.getResources().getDisplayMetrics().widthPixels - bubbleView.getWidth());
-            int maxY = Math.max(0, owner.getResources().getDisplayMetrics().heightPixels - bubbleView.getHeight());
-            bubbleParams.x = Math.max(0, Math.min(maxX, bubbleParams.x));
-            bubbleParams.y = Math.max(0, Math.min(maxY, bubbleParams.y));
+            clampBubblePosition(bubbleParams.x, bubbleParams.y, bubbleView.getWidth(), bubbleView.getHeight());
             try {
                 windowManager.updateViewLayout(bubbleView, bubbleParams);
             } catch (Exception ignored) {
+                hide();
             }
         }
     }

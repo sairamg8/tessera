@@ -40,7 +40,8 @@
 }
 .ws-count {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-micro);
+  font-variant-numeric: tabular-nums;
   opacity: 0.78;
 }
 
@@ -59,7 +60,7 @@
   color: var(--text-secondary);
   padding: 4px 9px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: var(--text-meta);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -72,7 +73,8 @@
 
 .count-badge {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-micro);
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -91,6 +93,16 @@
   padding: 18px 22px 92px;
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
+}
+
+.settings-view {
+  padding: 16px 20px 88px;
+  max-width: 880px;
+  margin: 0 auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .view-shell {

@@ -22,6 +22,54 @@ export function toLocalIsoDate(ts: number): string {
   return `${y}-${m}-${day}`;
 }
 
+/** Shifts a local timestamp or YYYY-MM-DD string by whole calendar days. */
+export function shiftLocalIsoDate(base: string | number, days: number): string {
+  let d: Date;
+  if (typeof base === "string" && /^\d{4}-\d{2}-\d{2}$/.test(base)) {
+    const [y, m, day] = base.split("-").map(Number);
+    d = new Date(y!, (m! - 1), day!);
+  } else {
+    d = new Date(typeof base === "number" && Number.isFinite(base) ? base : Date.now());
+  }
+  d.setDate(d.getDate() + Math.trunc(days));
+  return toLocalIsoDate(d.getTime());
+}
+
+/** Returns true when an active, unfinished item has a dueDate strictly before today. */
+export function isItemOverdue(
+  item: Pick<TesseraItem, "dueDate" | "status" | "deletedAt">,
+  nowTs: number = Date.now()
+): boolean {
+  if (item.deletedAt || item.status === "done") return false;
+  if (!item.dueDate || !/^\d{4}-\d{2}-\d{2}$/.test(item.dueDate)) return false;
+  return item.dueDate < toLocalIsoDate(nowTs);
+}
+
+/** Returns overdue unfinished items ordered oldest due date first. */
+export function getOverdueItems(items: TesseraItem[], nowTs: number = Date.now()): TesseraItem[] {
+  return items
+    .filter((item) => isItemOverdue(item, nowTs))
+    .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""));
+}
+
+/** Formats a dueDate string into a concise display label and visual tone. */
+export function formatDueDateLabel(
+  dueDate: string | null | undefined,
+  nowTs: number = Date.now()
+): { label: string; tone: "overdue" | "today" | "tomorrow" | "upcoming" | "none" } {
+  if (!dueDate || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+    return { label: "No date", tone: "none" };
+  }
+  const todayIso = toLocalIsoDate(nowTs);
+  if (dueDate === todayIso) return { label: "Today", tone: "today" };
+  const tomorrowIso = shiftLocalIsoDate(todayIso, 1);
+  if (dueDate === tomorrowIso) return { label: "Tomorrow", tone: "tomorrow" };
+  const [y, m, day] = dueDate.split("-").map(Number);
+  const shortDate = new Date(y!, m! - 1, day!).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  if (dueDate < todayIso) return { label: `Overdue · ${shortDate}`, tone: "overdue" };
+  return { label: shortDate, tone: "upcoming" };
+}
+
 /** Computes local calendar boundaries using Monday as start of week. */
 export function getTimeBounds(nowTs: number = Date.now()): TimeBounds {
   const d = new Date(nowTs);

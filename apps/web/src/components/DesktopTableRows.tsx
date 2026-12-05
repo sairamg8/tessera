@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import type { ActiveFocusState, ClusterZone, TesseraItem, Workspace } from "@tessera/core";
-import { formatFocusDisplay, formatTimeAgo, getTimeBucketLabel } from "@tessera/core";
+import { formatDueDateLabel, formatFocusDisplay, formatTimeAgo, getTimeBucketLabel } from "@tessera/core";
 import type { TaskStatus, VitalityState } from "@tessera/core";
 
 export interface TableGroup {
@@ -55,7 +55,7 @@ export function DesktopTableRows({ grouped, empty, colSpan, isAllWs, wsMap, clMa
                         )}
                         <td style={{ maxWidth: 320 }}>
                           <div style={{ fontWeight: 600, marginBottom: 2 }}>{item.title || "Untitled"}</div>
-                          <div style={{ fontSize: 11.5, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          <div style={{ fontSize: "var(--text-meta)", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             {excerpt || `${item.type} · click to open`}
                           </div>
                         </td>
@@ -83,7 +83,7 @@ export function DesktopTableRows({ grouped, empty, colSpan, isAllWs, wsMap, clMa
                             <option value="patina">◌ Patina</option>
                           </select>
                         </td>
-                        <td style={{ fontSize: 12, color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
+                        <td style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
                           {cl ? cl.name : "—"}
                         </td>
                         <td onClick={(e) => e.stopPropagation()}>
@@ -103,8 +103,18 @@ export function DesktopTableRows({ grouped, empty, colSpan, isAllWs, wsMap, clMa
                           </div>
                         </td>
                         <td style={{ whiteSpace: "nowrap" }}>
-                          <span className="vitality-pill active">{getTimeBucketLabel(item.updatedAt || item.createdAt)}</span>{" "}
-                          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{formatTimeAgo(item.updatedAt)}</span>
+                          {(() => {
+                            const dueMeta = formatDueDateLabel(item.dueDate);
+                            const isOverdue = dueMeta.tone === "overdue" && item.status !== "done";
+                            return (
+                              <>
+                                <span className={`vitality-pill ${isOverdue ? "overdue-pill" : "active"}`}>
+                                  {dueMeta.tone !== "none" ? dueMeta.label : getTimeBucketLabel(item.updatedAt || item.createdAt)}
+                                </span>{" "}
+                                <span style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>{formatTimeAgo(item.updatedAt)}</span>
+                              </>
+                            );
+                          })()}
                         </td>
                       </tr>
                     );

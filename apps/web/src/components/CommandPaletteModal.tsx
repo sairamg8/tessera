@@ -86,7 +86,7 @@ export function CommandPaletteModal({
             autoFocus
             type="text"
             placeholder="Jump to note, switch view, or open Whiteboard…"
-            style={{ flex: 1, border: "none", background: "transparent", outline: "none", fontSize: 14 }}
+            style={{ flex: 1, border: "none", background: "transparent", outline: "none", fontSize: "var(--text-secondary)" }}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -111,7 +111,7 @@ export function CommandPaletteModal({
               }}
             >
               <span><strong>{it.key}</strong> · {it.title}</span>
-              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{it.status} · {it.vitality}</span>
+              <span style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>{it.status} · {it.vitality}</span>
             </button>
           ))}
           {matchedActions.map((act) => (
@@ -126,7 +126,7 @@ export function CommandPaletteModal({
               }}
             >
               <span>{act.label}</span>
-              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{act.sub}</span>
+              <span style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>{act.sub}</span>
             </button>
           ))}
         </div>

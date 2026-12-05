@@ -25,7 +25,7 @@ class AppErrorBoundary extends Component<
           style={{
             padding: 24,
             fontFamily: "system-ui, sans-serif",
-            background: "#f5f7f2",
+            background: "#f6f8fc",
             color: "#1f2937",
             minHeight: "100vh"
           }}
@@ -39,7 +39,7 @@ class AppErrorBoundary extends Component<
               padding: 12,
               borderRadius: 8,
               border: "1px solid #e5e7eb",
-              fontSize: 12
+              fontSize: "var(--text-meta)"
             }}
           >
             {this.state.error.message}
@@ -54,7 +54,7 @@ class AppErrorBoundary extends Component<
               padding: "8px 16px",
               borderRadius: 8,
               border: "none",
-              background: "#64816d",
+              background: "#4f46e5",
               color: "#fff",
               fontWeight: 600
             }}

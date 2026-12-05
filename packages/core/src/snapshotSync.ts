@@ -208,6 +208,44 @@ export function buildResetSnapshot(
   };
 }
 
+/**
+ * Stamps all restored backup entities with `now` and tombstones any removed current/base
+ * entities so importing an older JSON backup wins over older cloud items on next Drive sync.
+ */
+export function buildImportedSnapshot(
+  rawParsed: unknown,
+  current: TesseraSnapshot,
+  base: TesseraSnapshot | null,
+  now: number = Date.now()
+): TesseraSnapshot {
+  const stampList = <T extends { updatedAt?: number; deletedAt?: number | null }>(list: T[] = []): T[] =>
+    list.map((entry) => ({
+      ...entry,
+      deletedAt: entry.deletedAt ? now : entry.deletedAt,
+      updatedAt: now
+    }));
+
+  const sanitized = sanitizeSnapshot(rawParsed, now);
+  const stamped: TesseraSnapshot = {
+    ...sanitized,
+    updatedAt: now,
+    workspaces: stampList(sanitized.workspaces),
+    clusters: stampList(sanitized.clusters),
+    items: stampList(sanitized.items),
+    tethers: stampList(sanitized.tethers),
+    sessions: stampList(sanitized.sessions),
+    whiteboards: stampList(sanitized.whiteboards),
+    boardTabs: sanitized.boardTabs ? stampList(sanitized.boardTabs) : undefined,
+    deskTabs: sanitized.deskTabs ? stampList(sanitized.deskTabs) : undefined
+  };
+  const reset = buildResetSnapshot(stamped, current, base, now);
+  return {
+    ...reset,
+    activeFocus: sanitized.activeFocus ?? null,
+    activeFocusUpdatedAt: now
+  };
+}
+
 /** Convenience wrapper when no explicit base snapshot is passed. */
 export function mergeSnapshots(
   local: TesseraSnapshot,
@@ -280,7 +318,10 @@ export function sanitizeSnapshot(raw: unknown, now: number = Date.now()): Tesser
               name: typeof a.name === "string" ? a.name : "Attachment",
               size: finite(a.size, 0),
               type: typeof a.type === "string" ? a.type : "application/octet-stream",
-              dataUrl: typeof a.dataUrl === "string" ? a.dataUrl : null
+              dataUrl: typeof a.dataUrl === "string" ? a.dataUrl : null,
+              localPath: typeof a.localPath === "string" && a.localPath.trim() ? a.localPath : null,
+              source: (a.source === "photo" || a.source === "video" || a.source === "file" ? a.source : undefined) as "photo" | "video" | "file" | undefined,
+              thumbnailDataUrl: typeof a.thumbnailDataUrl === "string" ? a.thumbnailDataUrl : null
             }))
         : [],
       vitality: (["spark", "active", "crystallized", "patina"] as VitalityState[]).includes(it.vitality)

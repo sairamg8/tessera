@@ -1,10 +1,11 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import type { ActiveFocusState, AppPreferences, TesseraItem, TesseraSnapshot, TaskStatus } from "@tessera/core";
 import { computeActiveElapsedMs, createActiveFocus, finalizeFocusSession, pauseActiveFocus, updateActiveFocusDuration } from "@tessera/core";
 import { AudioEngine } from "../services/audio";
 import type { DialogConfig, DialogResult } from "../components/modalTypes";
 import type { ItemDraftInput } from "./useItemCreation";
+import { resolveTaskCreationAutoStart } from "./itemCreationPolicy";
 
 interface ZenDraftDependencies {
   snapshot: TesseraSnapshot;
@@ -15,11 +16,12 @@ interface ZenDraftDependencies {
   setActiveFocus: Dispatch<SetStateAction<ActiveFocusState | null>>;
   setPrefs: Dispatch<SetStateAction<AppPreferences>>;
   setSnapshot: Dispatch<SetStateAction<TesseraSnapshot>>;
-  setZenTarget: Dispatch<SetStateAction<{ item: TesseraItem; isNew: boolean } | null>>;
+  setZenTarget: Dispatch<SetStateAction<{ item: TesseraItem; isNew: boolean; openToken?: number } | null>>;
   askDialog: (config: DialogConfig) => Promise<DialogResult | null>;
   showToast: (message: string) => void;
   allocateNextKeyNum: (items: TesseraItem[], currentNext: number) => number;
   buildItemObject: (partial: ItemDraftInput) => TesseraItem;
+  onRequestStartFocus?: (item: TesseraItem) => void;
 }
 
 function toDraftInput(item: TesseraItem, title: string): ItemDraftInput {
@@ -38,14 +40,17 @@ function toDraftInput(item: TesseraItem, title: string): ItemDraftInput {
     attachments: item.attachments ? structuredClone(item.attachments) : undefined,
     attribution: item.attribution,
     sketchDataUrl: item.sketchDataUrl,
-    dueDate: item.dueDate
+    dueDate: item.dueDate,
+    accent: item.accent
   };
 }
 
 export function useZenDraftActions({
   snapshot, snapshotRef, prefs, activeFocusRef, zenDirtyRef, setActiveFocus, setPrefs,
-  setSnapshot, setZenTarget, askDialog, showToast, allocateNextKeyNum, buildItemObject
+  setSnapshot, setZenTarget, askDialog, showToast, allocateNextKeyNum, buildItemObject, onRequestStartFocus
 }: ZenDraftDependencies) {
+  const openTokenRef = useRef(0);
+
   const openItemInZen = useCallback(
     async (itemId: string) => {
       if (zenDirtyRef.current) {
@@ -60,7 +65,8 @@ export function useZenDraftActions({
       const found = snapshotRef.current.items.find((i) => i.id === itemId && !i.deletedAt);
       if (found) {
         zenDirtyRef.current = false;
-        setZenTarget({ item: found, isNew: false });
+        openTokenRef.current += 1;
+        setZenTarget({ item: found, isNew: false, openToken: openTokenRef.current });
       }
     },
     [askDialog, snapshotRef, zenDirtyRef]
@@ -79,28 +85,38 @@ export function useZenDraftActions({
       }
       const draft = buildItemObject({ title: "", ...partial });
       zenDirtyRef.current = false;
-      setZenTarget({ item: draft, isNew: true });
+      openTokenRef.current += 1;
+      setZenTarget({ item: draft, isNew: true, openToken: openTokenRef.current });
     },
     [askDialog, buildItemObject, zenDirtyRef]
   );
 
   const handleSaveZenDraft = useCallback(
-    (draft: TesseraItem, isNew: boolean, opts?: { closeAfter?: boolean; skipAutoStart?: boolean; baseItem?: TesseraItem | null }): TesseraItem | null => {
+    (draft: TesseraItem, isNew: boolean, opts?: { closeAfter?: boolean; autoStart?: boolean; skipAutoStart?: boolean; baseItem?: TesseraItem | null }): TesseraItem | null => {
       const now = Date.now();
       const singleWip = prefs.singleWipMode !== false;
       const latestItems = snapshotRef.current.items;
       const latest = isNew ? null : latestItems.find((it) => it.id === draft.id && !it.deletedAt);
       if (!isNew && !latest) { showToast("This task was deleted elsewhere. Duplicate the draft to keep your edits."); return null; }
-      const safeTitle = draft.title.trim() || "Untitled";
-      const safeEst = typeof draft.estimatedMin === "number" && Number.isFinite(draft.estimatedMin) ? Math.min(480, Math.max(1, Math.round(draft.estimatedMin))) : 25;
       const base = opts?.baseItem ?? null;
       const draftChanges = isNew ? draft : Object.fromEntries((Object.keys(draft) as Array<keyof TesseraItem>)
         .filter((key) => !base || JSON.stringify(draft[key]) !== JSON.stringify(base[key])).map((key) => [key, draft[key]]));
-      let saved = { ...(latest ?? {}), ...draftChanges, title: safeTitle, estimatedMin: safeEst, updatedAt: now } as TesseraItem;
+      const merged = { ...(latest ?? {}), ...draftChanges } as TesseraItem;
+      const safeTitle = merged.title.trim() || "Untitled";
+      const safeEst = typeof merged.estimatedMin === "number" && Number.isFinite(merged.estimatedMin) ? Math.min(480, Math.max(1, Math.round(merged.estimatedMin))) : 25;
+      let saved = { ...merged, title: safeTitle, estimatedMin: safeEst, updatedAt: now } as TesseraItem;
       const curFocus = activeFocusRef.current;
-      const canAutoStart = isNew && !opts?.skipAutoStart && prefs.autoStartNewTasks !== false && Boolean(draft.title.trim()) &&
-        (draft.status === "todo" || draft.status === "inprogress") && !curFocus;
-      if (canAutoStart) saved = { ...saved, status: "inprogress" };
+      const autoStartPlan = isNew
+        ? resolveTaskCreationAutoStart({
+            autoStartPref: prefs.autoStartNewTasks,
+            autoStartOverride: opts?.autoStart,
+            skipAutoStart: opts?.skipAutoStart,
+            hasActiveFocus: Boolean(curFocus),
+            hasExplicitTitle: Boolean(draft.title.trim()),
+            requestedStatus: draft.status
+          })
+        : { startImmediately: false, requestFocusSwitch: false, nextStatus: saved.status };
+      if (isNew) saved = { ...saved, status: autoStartPlan.nextStatus };
       let loggedSession: ReturnType<typeof finalizeFocusSession> | null = null;
       let extraLoggedMin = 0;
       const autoHeld = singleWip && saved.status === "inprogress" ? latestItems.filter((it) => it.id !== saved.id && !it.deletedAt && it.status === "inprogress") : [];
@@ -120,7 +136,8 @@ export function useZenDraftActions({
         saved = { ...saved, key: `TES-${nextNum}` };
         setPrefs((p) => ({ ...p, nextKeyNum: nextNum + 1 }));
         setSnapshot((prev) => ({ ...prev, updatedAt: now, items: [saved, ...prev.items.map((it) => autoHeldIds.has(it.id) ? { ...it, status: "on_hold" as TaskStatus, updatedAt: now } : it)] }));
-        if (canAutoStart) setActiveFocus(createActiveFocus(saved, now, "web"));
+        if (autoStartPlan.startImmediately) setActiveFocus(createActiveFocus(saved, now, "web"));
+        else if (autoStartPlan.requestFocusSwitch) onRequestStartFocus?.(saved);
         showToast(`Created ${saved.key}: "${saved.title}"`);
       } else {
         setSnapshot((prev) => ({ ...prev, updatedAt: now, sessions: loggedSession ? [loggedSession, ...prev.sessions] : prev.sessions,
@@ -129,16 +146,27 @@ export function useZenDraftActions({
         showToast(`Saved ${saved.key}`);
       }
       AudioEngine.playPop(640, 0.06);
-      if (opts?.closeAfter) { zenDirtyRef.current = false; setZenTarget(null); } else setZenTarget({ item: saved, isNew: false });
+      if (opts?.closeAfter) { zenDirtyRef.current = false; setZenTarget(null); } else setZenTarget((prev) => ({ item: saved, isNew: false, openToken: prev?.openToken ?? openTokenRef.current }));
       return saved;
     },
-    [prefs.autoStartNewTasks, prefs.singleWipMode, prefs.nextKeyNum, snapshotRef, activeFocusRef, allocateNextKeyNum, showToast]
+    [prefs.autoStartNewTasks, prefs.singleWipMode, prefs.nextKeyNum, snapshotRef, activeFocusRef, allocateNextKeyNum, onRequestStartFocus, showToast]
   );
 
-  const duplicateDraftInZen = useCallback((draft: TesseraItem) => {
+  const duplicateDraftInZen = useCallback(async (draft: TesseraItem) => {
+    const isExistingItem = snapshotRef.current.items.some((it) => it.id === draft.id && !it.deletedAt);
+    if (isExistingItem && zenDirtyRef.current) {
+      const ok = await askDialog({
+        title: "Discard edits on original note?",
+        message: "Duplicating opens a new unsaved copy. Your unsaved edits on the original note will be discarded.",
+        confirmText: "Discard & Duplicate",
+        danger: true
+      });
+      if (!ok) return;
+    }
     const copy = buildItemObject(toDraftInput(draft, `${draft.title || "Untitled"} (Copy)`));
-    setZenTarget({ item: copy, isNew: true });
-  }, [buildItemObject, setZenTarget]);
+    openTokenRef.current += 1;
+    setZenTarget({ item: copy, isNew: true, openToken: openTokenRef.current });
+  }, [askDialog, buildItemObject, setZenTarget, snapshotRef, zenDirtyRef]);
 
   const recoverDeletedDraft = useCallback((draft: TesseraItem) => {
     const recovered = buildItemObject(toDraftInput(draft, draft.title || "Untitled"));

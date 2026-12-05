@@ -121,6 +121,18 @@ test("updateActiveFocusDuration adjusts plannedSec and remainingSec mid-focus an
   assert.equal(restored.isOvertime, false);
   assert.equal(restored.overtimeSec, 0);
   assert.equal(restored.completedSoundPlayed, false);
+
+  // Shrinking duration below running elapsed preserves actual accumulatedActiveMs and activeElapsedSec
+  const runningItem = createInitialSnapshot(start).items[0]!;
+  const activeRun = createActiveFocus({ ...runningItem, estimatedMin: 25, loggedMin: 0 }, start);
+  const runTick = tickActiveFocus(activeRun, start + 900_000).next; // 15m elapsed while running
+  const shrunkRunning = updateActiveFocusDuration(runTick, 10, 0, start + 900_000);
+  assert.equal(shrunkRunning.running, false);
+  assert.equal(shrunkRunning.accumulatedActiveMs, 900_000);
+  assert.equal(shrunkRunning.activeElapsedSec, 900);
+  assert.equal(shrunkRunning.plannedSec, 600);
+  assert.equal(shrunkRunning.isOvertime, true);
+  assert.equal(shrunkRunning.overtimeSec, 300);
 });
 
 test("focus helpers guard against NaN, Infinity, and negative loggedMin", () => {

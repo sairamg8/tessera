@@ -210,7 +210,7 @@
   position: absolute;
   top: calc(12px + env(safe-area-inset-top, 0px));
   right: 16px;
-  z-index: 80;
+  z-index: 65;
   display: inline-flex;
   align-items: center;
   gap: 7px;

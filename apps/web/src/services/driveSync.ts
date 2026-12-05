@@ -148,13 +148,24 @@ export async function syncWithGoogleDrive(params: {
     remoteSnapshot = sanitizeSnapshot(rawRemote);
   }
 
-  const { merged, conflicts, stats } = remoteSnapshot
-    ? mergeSnapshots3Way(syncState.baseSnapshot, local, remoteSnapshot, policy)
-    : {
-        merged: local,
+  const isUneditedFreshInstall = Boolean(remoteSnapshot) && syncState.localSeq === 0 && !syncState.baseSnapshot;
+  const { merged, conflicts, stats } = isUneditedFreshInstall && remoteSnapshot
+    ? {
+        merged: remoteSnapshot,
         conflicts: [] as SyncConflict[],
-        stats: { cloudToLocal: 0, localToCloud: local.items.length, autoResolved: 0 }
-      };
+        stats: {
+          cloudToLocal: remoteSnapshot.items.filter((it) => !it.deletedAt).length,
+          localToCloud: 0,
+          autoResolved: 0
+        }
+      }
+    : remoteSnapshot
+      ? mergeSnapshots3Way(syncState.baseSnapshot, local, remoteSnapshot, policy)
+      : {
+          merged: local,
+          conflicts: [] as SyncConflict[],
+          stats: { cloudToLocal: 0, localToCloud: local.items.length, autoResolved: 0 }
+        };
 
   // Never push over remote if user-prompted unresolved conflicts exist
   if (conflicts.length > 0) {

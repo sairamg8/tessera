@@ -7,12 +7,13 @@ import type {
   TaskPriority,
   TaskStatus,
   TesseraItem,
+  TimeFilter,
   VitalityState,
   Workspace
 } from "@tessera/core";
 import {
   ALL_WORKSPACES_ID,
-  WORKFLOW_STATUSES,
+  buildStatusOptions,
   getTimeBucketLabel
 } from "@tessera/core";
 import { DesktopTableRows } from "./DesktopTableRows";
@@ -21,14 +22,23 @@ import { MobileQuickAdd } from "./MobileQuickAdd";
 import { TableToolbar } from "./TableToolbar";
 import { DesktopQuickAddRow } from "./DesktopQuickAddRow";
 import { TablePagination } from "./TablePagination";
+import { OverdueCarryoverBanner } from "./OverdueCarryoverBanner";
+import { canStatusAutoStart, getDefaultAutoStartOnCreate } from "../hooks/itemCreationPolicy";
+import type { CommitNewItemOptions } from "../hooks/useItemCreation";
 
 interface TableViewProps {
   items: TesseraItem[];
+  overdueItems?: TesseraItem[];
+  showOverdueBanner?: boolean;
+  onRollOverOverdue?: () => void;
+  onShowAllTime?: () => void;
   workspaces: Workspace[];
   clusters: ClusterZone[];
   boardTabs: BoardTab[];
   activeWorkspaceId: string;
+  timeFilter?: TimeFilter;
   activeFocus: ActiveFocusState | null;
+  autoStartNewTasks: boolean;
   pageSize: number;
   onChangePageSize: (next: number) => void;
   onRequestCustomPageSize: () => void;
@@ -42,7 +52,7 @@ interface TableViewProps {
     workspaceId: string;
     clusterId: string | null;
     tags: string[];
-  }) => void;
+  }, opts?: CommitNewItemOptions) => void;
   onOpenModalCreate: () => void;
   onUpdateItem: (id: string, patch: Partial<TesseraItem>) => void;
   onSelectItem: (id: string) => void;
@@ -54,11 +64,17 @@ type GroupMode = "none" | "workspace" | "time" | "status" | "vitality";
 
 export function TableView({
   items,
+  overdueItems = [],
+  showOverdueBanner = false,
+  onRollOverOverdue,
+  onShowAllTime,
   workspaces,
   clusters,
   boardTabs,
   activeWorkspaceId,
+  timeFilter,
   activeFocus,
+  autoStartNewTasks,
   pageSize,
   onChangePageSize,
   onRequestCustomPageSize,
@@ -82,11 +98,23 @@ export function TableView({
     activeWorkspaceId === ALL_WORKSPACES_ID ? (workspaces.find((w) => !w.deletedAt)?.id ?? "ws_personal") : activeWorkspaceId
   );
   const [newTags, setNewTags] = useState("");
+  const [autoStartOverride, setAutoStartOverride] = useState<boolean | null>(null);
+  const hasActiveFocus = Boolean(activeFocus);
+  const effectiveAutoStart =
+    autoStartOverride !== null
+      ? autoStartOverride
+      : getDefaultAutoStartOnCreate({
+          autoStartPref: autoStartNewTasks,
+          hasActiveFocus,
+          status: newStatus
+        });
 
-  // Reset pagination only when active workspace changes
+  const safePageSize = Math.min(500, Math.max(1, Number.isFinite(pageSize) ? Math.round(pageSize) : 15));
+
+  // Reset pagination when workspace, time filter, grouping, sorting, or page size changes
   useEffect(() => {
     setPage(1);
-  }, [activeWorkspaceId]);
+  }, [activeWorkspaceId, timeFilter, groupBy, sortField, sortDir, safePageSize]);
 
   // Sync default inline workspace when active workspace or workspace list changes
   useEffect(() => {
@@ -101,17 +129,7 @@ export function TableView({
     }
   }, [activeWorkspaceId, workspaces]);
 
-  const statusOptions = useMemo(() => {
-    const map = new Map<string, string>(WORKFLOW_STATUSES.map((s) => [s.key, s.label]));
-    boardTabs
-      .filter((t) => !t.deletedAt && t.field === "status")
-      .forEach((t) => {
-        t.columns.forEach((c) => {
-          if (!map.has(c.key)) map.set(c.key, c.label);
-        });
-      });
-    return Array.from(map.entries()).map(([key, label]) => ({ key, label }));
-  }, [boardTabs]);
+  const statusOptions = useMemo(() => buildStatusOptions(boardTabs), [boardTabs]);
 
   const wsMap = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
   const clMap = useMemo(() => new Map(clusters.map((c) => [c.id, c])), [clusters]);
@@ -137,7 +155,6 @@ export function TableView({
     });
   }, [items, search, sortField, sortDir]);
 
-  const safePageSize = Math.min(500, Math.max(1, Number.isFinite(pageSize) ? Math.round(pageSize) : 15));
   const totalPages = Math.max(1, Math.ceil(filtered.length / safePageSize));
   const safePage = Math.min(totalPages, Math.max(1, page));
   const startIdx = (safePage - 1) * safePageSize;
@@ -153,6 +170,21 @@ export function TableView({
       setSortField(field);
       setSortDir(field === "updatedAt" ? "desc" : "asc");
     }
+  };
+
+  const handleInlineStatusChange = (status: TaskStatus) => {
+    setNewStatus(status);
+    if (!canStatusAutoStart(status)) {
+      setAutoStartOverride(false);
+    }
+  };
+
+  const handleToggleInlineAutoStart = () => {
+    const next = !effectiveAutoStart;
+    if (next && !canStatusAutoStart(newStatus)) {
+      setNewStatus("inprogress");
+    }
+    setAutoStartOverride(next);
   };
 
   const submitInline = () => {
@@ -172,9 +204,10 @@ export function TableView({
         .split(/[\s,]+/)
         .map((s) => s.trim().replace(/^#/, ""))
         .filter(Boolean)
-    });
+    }, { autoStart: effectiveAutoStart });
     setNewTitle("");
     setNewTags("");
+    setAutoStartOverride(null);
   };
 
   const grouped = useMemo(() => {
@@ -208,6 +241,14 @@ export function TableView({
           onOpenModalCreate={onOpenModalCreate}
         />
 
+        {showOverdueBanner && onRollOverOverdue && onShowAllTime && (
+          <OverdueCarryoverBanner
+            overdueItems={overdueItems}
+            onRollOverAll={onRollOverOverdue}
+            onShowAllTime={onShowAllTime}
+          />
+        )}
+
         <div className="table-card desktop-table-card">
           <table className="jira-table">
             <thead>
@@ -232,13 +273,16 @@ export function TableView({
                 newTitle={newTitle}
                 setNewTitle={setNewTitle}
                 newStatus={newStatus}
-                setNewStatus={setNewStatus}
+                setNewStatus={handleInlineStatusChange}
                 newType={newType}
                 setNewType={setNewType}
                 newEstMin={newEstMin}
                 setNewEstMin={setNewEstMin}
                 newTags={newTags}
                 setNewTags={setNewTags}
+                autoStart={effectiveAutoStart}
+                hasActiveFocus={hasActiveFocus}
+                onToggleAutoStart={handleToggleInlineAutoStart}
                 statusOptions={statusOptions}
                 submitInline={submitInline}
               />
@@ -269,6 +313,9 @@ export function TableView({
             setNewWsId={setNewWsId}
             newTitle={newTitle}
             setNewTitle={setNewTitle}
+            autoStart={effectiveAutoStart}
+            hasActiveFocus={hasActiveFocus}
+            onToggleAutoStart={handleToggleInlineAutoStart}
             submitInline={submitInline}
           />
 

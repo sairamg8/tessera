@@ -44,7 +44,7 @@ export function ConflictResolverModal({
         <h3 style={{ margin: 0, fontFamily: "var(--font-display)" }}>
           Sync Conflict Detected ({conflict.itemKey})
         </h3>
-        <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-secondary)" }}>
+        <p style={{ margin: 0, fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
           Both this device and a remote device modified the same note fields. Choose which version to keep:
         </p>
 

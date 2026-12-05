@@ -27,7 +27,7 @@ const rowStyle: CSSProperties = {
   alignItems: "center",
   gap: 12,
   flexWrap: "wrap",
-  fontSize: 13
+  fontSize: "var(--text-secondary)"
 };
 
 export function AndroidPermissionSettings({
@@ -41,14 +41,14 @@ export function AndroidPermissionSettings({
     <div style={cardStyle}>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <Smartphone size={17} color="var(--accent-primary)" />
-        <h3 style={{ margin: 0, fontSize: 15 }}>Android Floating Bubble &amp; Alerts</h3>
+        <h3 style={{ margin: 0, fontSize: "var(--text-title)", lineHeight: 1.25 }}>Android Floating Bubble &amp; Alerts</h3>
       </div>
       {android ? (
         <>
           <div style={rowStyle}>
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
               <span style={{ fontWeight: 600 }}>Floating Bubble (Display over other apps)</span>
-              <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+              <span style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
                 Shows the Shazam-style live timer pill when you exit Tessera Flow during an active focus session.
               </span>
             </div>
@@ -57,7 +57,7 @@ export function AndroidPermissionSettings({
           <div style={rowStyle}>
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
               <span style={{ fontWeight: 600 }}>Focus Notifications (Android 13+)</span>
-              <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+              <span style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
                 Required for the ongoing lockscreen/status-bar countdown and completion alarm.
               </span>
             </div>
@@ -66,7 +66,7 @@ export function AndroidPermissionSettings({
           <div style={rowStyle}>
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
               <span style={{ fontWeight: 600 }}>Exact Focus Alarms (Android 12+)</span>
-              <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+              <span style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
                 Allows the completion alert to fire on time. Without it, Android may delay the alarm.
               </span>
             </div>
@@ -74,7 +74,7 @@ export function AndroidPermissionSettings({
           </div>
         </>
       ) : (
-        <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-secondary)" }}>
+        <p style={{ margin: 0, fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
           Android overlay &amp; notification permission controls appear here when running inside the Android app.
         </p>
       )}

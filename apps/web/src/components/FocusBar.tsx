@@ -1,27 +1,200 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { ActiveFocusState, TesseraItem } from "@tessera/core";
-import { formatFocusDisplay, toggleFocusPause } from "@tessera/core";
-import { Check, ChevronUp, Pause, Play, X } from "lucide-react";
+import type { ActiveBreakState, ActiveFocusState, TesseraItem } from "@tessera/core";
+import { formatClock, formatFocusDisplay, toggleFocusPause } from "@tessera/core";
+import { Check, ChevronUp, Coffee, Pause, Play, X } from "lucide-react";
+import type { BreakPromptState } from "../hooks/useBreakTimer";
+import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
 
 interface FocusBarProps {
   activeFocus: ActiveFocusState | null;
   activeFocusItem: TesseraItem | null;
   setActiveFocus: Dispatch<SetStateAction<ActiveFocusState | null>>;
+  onTogglePause?: () => void;
   handleHoldOrBlockFocus: (status: "on_hold" | "blocked") => void;
   handleCompleteFocus: () => void;
   handleExtendFocus: () => void;
   handleStopFocus: () => void;
+  activeBreak?: ActiveBreakState | null;
+  breakPrompt?: BreakPromptState | null;
+  onStartBreak?: (minutes: number) => void;
+  onToggleBreak?: () => void;
+  onExtendBreak?: (extraMin?: number) => void;
+  onDismissBreak?: () => void;
+  onDismissBreakPrompt?: () => void;
+  onStopAlarm?: () => void;
+  onOpenFocusComplete?: () => void;
   androidUi?: boolean;
   focusSheetOpen?: boolean;
   setFocusSheetOpen?: Dispatch<SetStateAction<boolean>>;
 }
 
 export function FocusBar({
-  activeFocus, activeFocusItem, setActiveFocus, handleHoldOrBlockFocus,
+  activeFocus, activeFocusItem, setActiveFocus, onTogglePause, handleHoldOrBlockFocus,
   handleCompleteFocus, handleExtendFocus, handleStopFocus,
+  activeBreak = null, breakPrompt = null,
+  onStartBreak, onToggleBreak, onExtendBreak, onDismissBreak, onDismissBreakPrompt,
+  onStopAlarm, onOpenFocusComplete,
   androidUi = false, focusSheetOpen = false, setFocusSheetOpen
 }: FocusBarProps) {
-  if (!activeFocus || !activeFocusItem) return null;
+  const { sheetRef: focusSheetRef, sheetSwipeHandlers: focusSheetSwipeHandlers } = useSheetSwipeDismiss({
+    onDismiss: () => setFocusSheetOpen?.(false)
+  });
+
+  if (!activeFocus || !activeFocusItem) {
+    if (activeBreak) {
+      const timeLabel = activeBreak.completed ? "Done!" : formatClock(activeBreak.remainingSec);
+      const statusLabel = activeBreak.completed ? "BREAK DONE" : activeBreak.running ? "BREAK" : "PAUSED";
+      if (androidUi) {
+        return (
+          <div className="android-focus-mini break-mode" role="region" aria-label="Active Break Timer">
+            <div className="android-focus-mini-trigger" style={{ cursor: "default" }}>
+              <span className={`android-focus-dot break-dot ${!activeBreak.running ? "paused" : ""}`} />
+              <span className="android-focus-mini-text">
+                <span className="android-focus-mini-title">
+                  <Coffee size={13} style={{ verticalAlign: "-2px", marginRight: 5 }} />
+                  {activeBreak.label}
+                </span>
+                <span className="android-focus-mini-sub">
+                  <span className="android-focus-mini-time">{timeLabel}</span>
+                  <span className="android-focus-mini-hint">· {statusLabel}</span>
+                </span>
+              </span>
+            </div>
+            <div className="android-focus-mini-actions">
+              {!activeBreak.completed && onToggleBreak && (
+                <button
+                  type="button"
+                  className="android-focus-mini-btn"
+                  aria-label={activeBreak.running ? "Pause break" : "Resume break"}
+                  onClick={onToggleBreak}
+                >
+                  {activeBreak.running ? <Pause size={16} /> : <Play size={16} />}
+                </button>
+              )}
+              {onExtendBreak && (
+                <button
+                  type="button"
+                  className="android-focus-mini-btn"
+                  aria-label="Extend break by 5 minutes"
+                  onClick={() => onExtendBreak(5)}
+                >
+                  <span style={{ fontSize: "var(--text-micro)", fontWeight: 700 }}>+5m</span>
+                </button>
+              )}
+              {onDismissBreak && (
+                <button
+                  type="button"
+                  className="android-focus-mini-btn"
+                  aria-label="End break"
+                  onClick={onDismissBreak}
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="active-focus-pill break-mode" role="region" aria-label="Active Break Timer">
+          <div className="focus-pill-info">
+            <Coffee size={15} style={{ color: "var(--crystal)", flexShrink: 0 }} />
+            <span className="focus-pill-title">{activeBreak.label}</span>
+            <span className="focus-pill-time" style={{ fontFamily: "var(--font-mono)", fontWeight: 700, color: "var(--crystal)" }}>
+              {timeLabel}
+            </span>
+          </div>
+          <div className="focus-pill-actions">
+            {!activeBreak.completed && onToggleBreak && (
+              <button type="button" className="pill-btn" onClick={onToggleBreak}>
+                {activeBreak.running ? "Pause" : "Resume"}
+              </button>
+            )}
+            {onExtendBreak && (
+              <button type="button" className="pill-btn" onClick={() => onExtendBreak(5)}>
+                +5m
+              </button>
+            )}
+            {onDismissBreak && (
+              <button type="button" className="primary-btn" style={{ padding: "4px 10px" }} onClick={onDismissBreak}>
+                {activeBreak.completed ? "Ready" : "End Break"}
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    if (breakPrompt && onStartBreak && onDismissBreakPrompt) {
+      if (androidUi) {
+        return (
+          <div className="android-focus-mini break-prompt-mode" role="region" aria-label="Optional Break Prompt">
+            <div className="android-focus-mini-trigger" style={{ cursor: "default" }}>
+              <span className="android-focus-dot break-dot" />
+              <span className="android-focus-mini-text">
+                <span className="android-focus-mini-title">
+                  {breakPrompt.taskKey} done · Take a break?
+                </span>
+                <span className="android-focus-mini-sub">
+                  <span className="android-focus-mini-hint">Optional FlexPomo recharge</span>
+                </span>
+              </span>
+            </div>
+            <div className="android-focus-mini-actions">
+              {[5, 10].map((min) => (
+                <button
+                  key={min}
+                  type="button"
+                  className={`android-focus-mini-btn ${min === breakPrompt.suggestedMin ? "primary" : ""}`}
+                  onClick={() => onStartBreak(min)}
+                >
+                  <span style={{ fontSize: "var(--text-micro)", fontWeight: 700 }}>{min}m</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                className="android-focus-mini-btn"
+                aria-label="Skip break"
+                onClick={onDismissBreakPrompt}
+              >
+                <X size={15} />
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="active-focus-pill break-mode" role="region" aria-label="Optional Break Prompt">
+          <div className="focus-pill-info">
+            <Coffee size={15} style={{ color: "var(--crystal)", flexShrink: 0 }} />
+            <span className="focus-pill-title">
+              ✓ {breakPrompt.taskKey} done · Optional recharge break?
+            </span>
+          </div>
+          <div className="focus-pill-actions">
+            {[5, 10, 15].map((min) => (
+              <button
+                key={min}
+                type="button"
+                className={min === breakPrompt.suggestedMin ? "primary-btn" : "pill-btn"}
+                style={min === breakPrompt.suggestedMin ? { padding: "4px 10px" } : undefined}
+                onClick={() => onStartBreak(min)}
+              >
+                {min}m break
+              </button>
+            ))}
+            <button type="button" className="pill-btn" onClick={onDismissBreakPrompt} title="Skip break">
+              Skip
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return null;
+  }
 
   const isTimeUp = Boolean(activeFocus.completedSoundPlayed && activeFocus.remainingSec === 0 && !activeFocus.isOvertime);
   const isWarning = activeFocus.isOvertime || isTimeUp;
@@ -54,7 +227,11 @@ export function FocusBar({
             type="button"
             className="android-focus-mini-trigger"
             aria-label={`Open focus controls for ${activeFocusItem.key} ${activeFocusItem.title}`}
-            onClick={() => setFocusSheetOpen?.(true)}
+            onClick={() => {
+              onStopAlarm?.();
+              if (isTimeUp && onOpenFocusComplete) onOpenFocusComplete();
+              else setFocusSheetOpen?.(true);
+            }}
           >
             <span className={`android-focus-dot ${toneClass} ${isPaused ? "paused" : ""}`} />
             <span className="android-focus-mini-text">
@@ -77,7 +254,7 @@ export function FocusBar({
               className={`android-focus-mini-btn ${isTimeUp ? "time-up-cta" : ""}`}
               aria-label={pauseActionLabel}
               title={pauseActionLabel}
-              onClick={() => setActiveFocus((cur) => (cur ? toggleFocusPause(cur, Date.now()) : cur))}
+              onClick={() => (onTogglePause ? onTogglePause() : setActiveFocus((cur) => (cur ? toggleFocusPause(cur, Date.now()) : cur)))}
             >
               {activeFocus.running ? <Pause size={16} /> : <Play size={16} />}
               {isTimeUp && <span className="android-focus-ot-tag">OT</span>}
@@ -88,6 +265,7 @@ export function FocusBar({
               aria-label="Complete active focus task"
               title="Complete task"
               onClick={() => {
+                onStopAlarm?.();
                 closeSheet();
                 handleCompleteFocus();
               }}
@@ -105,7 +283,12 @@ export function FocusBar({
             aria-label="Focus Controls"
             onClick={closeSheet}
           >
-            <div className="android-sheet-panel android-focus-sheet" onClick={(e) => e.stopPropagation()}>
+            <div
+              ref={focusSheetRef}
+              className="android-sheet-panel android-focus-sheet"
+              onClick={(e) => e.stopPropagation()}
+              {...focusSheetSwipeHandlers}
+            >
               <div className="android-sheet-handle" aria-hidden="true" />
               <div className="android-focus-sheet-hero">
                 <span className={`android-focus-badge ${isWarning ? "overtime" : ""}`}>
@@ -123,7 +306,7 @@ export function FocusBar({
                 <button
                   type="button"
                   className="pill-btn android-focus-action-btn"
-                  onClick={() => setActiveFocus((cur) => (cur ? toggleFocusPause(cur, Date.now()) : cur))}
+                  onClick={() => (onTogglePause ? onTogglePause() : setActiveFocus((cur) => (cur ? toggleFocusPause(cur, Date.now()) : cur)))}
                 >
                   {pauseActionLabel}
                 </button>
@@ -165,6 +348,7 @@ export function FocusBar({
                   type="button"
                   className="primary-btn android-focus-complete-btn"
                   onClick={() => {
+                    onStopAlarm?.();
                     closeSheet();
                     handleCompleteFocus();
                   }}
@@ -195,8 +379,20 @@ export function FocusBar({
   return (
     <>
         {/* Active focus controls: extend estimate, pause, hold, block, complete, or stop */}
-          <div className={`active-focus-pill ${activeFocus.isOvertime ? "overtime" : ""}`}>
-            <div className="focus-pill-info">
+          <div className={`active-focus-pill ${activeFocus.isOvertime ? "overtime" : ""} ${isTimeUp ? "time-up" : ""}`}>
+            <div
+              className="focus-pill-info"
+              style={isTimeUp && onOpenFocusComplete ? { cursor: "pointer" } : undefined}
+              onClick={
+                isTimeUp && onOpenFocusComplete
+                  ? () => {
+                      onStopAlarm?.();
+                      onOpenFocusComplete();
+                    }
+                  : undefined
+              }
+              title={isTimeUp ? "Open Focus Complete options" : undefined}
+            >
               <span
                 style={{
                   width: 8,
@@ -233,7 +429,7 @@ export function FocusBar({
               <button
                 type="button"
                 className="pill-btn"
-                onClick={() => setActiveFocus((cur) => (cur ? toggleFocusPause(cur, Date.now()) : cur))}
+                onClick={() => (onTogglePause ? onTogglePause() : setActiveFocus((cur) => (cur ? toggleFocusPause(cur, Date.now()) : cur)))}
               >
                 {pauseActionLabel}
               </button>
@@ -259,7 +455,10 @@ export function FocusBar({
                 type="button"
                 className="primary-btn"
                 style={{ padding: "4px 10px" }}
-                onClick={handleCompleteFocus}
+                onClick={() => {
+                  onStopAlarm?.();
+                  handleCompleteFocus();
+                }}
                 title="Complete task and log this focus session when it has run for at least 15 seconds"
               >
                 Complete

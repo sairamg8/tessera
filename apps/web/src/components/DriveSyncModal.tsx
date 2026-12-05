@@ -78,14 +78,14 @@ export function DriveSyncModal({
           <h3 style={{ margin: 0, fontFamily: "var(--font-display)" }}>Google Drive Sync</h3>
         </div>
 
-        <div style={{ padding: 12, borderRadius: 10, background: "var(--surface-2)", fontSize: 12.5 }}>
+        <div style={{ padding: 12, borderRadius: 10, background: "var(--surface-2)", fontSize: "var(--text-meta)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
             <span>
               Status: <strong>{meta.connected ? `Connected (${meta.accountEmail || "Google User"})` : "Not signed in"}</strong>
             </span>
             <span className="key-badge">{itemCount} items</span>
           </div>
-          <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+          <div style={{ fontSize: "var(--text-meta)", color: "var(--text-muted)" }}>
             Last synced: {meta.lastSyncedAt ? `${formatTimeAgo(meta.lastSyncedAt)} (${meta.syncCount} syncs · ${conflictPolicy.toUpperCase()})` : "Never"}
             {meta.lastSummary ? ` · ${meta.lastSummary}` : ""}
             {localOAuthConfigured ? " · Google OAuth Ready ✓" : ""}
@@ -94,11 +94,11 @@ export function DriveSyncModal({
 
         {devicePrompt && (
           <div style={{ padding: 12, borderRadius: 12, background: "var(--accent-glow)", border: "1px solid var(--accent-primary)", display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ fontSize: 12, fontWeight: 600 }}>
+            <div style={{ fontSize: "var(--text-meta)", fontWeight: 600 }}>
               Enter this code in the Google tab that opened (auto-connecting once approved):
             </div>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
-              <code style={{ fontFamily: "var(--font-mono)", fontSize: 20, fontWeight: 700, letterSpacing: "0.08em", color: "var(--accent-primary)" }}>
+              <code style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-headline)", fontWeight: 700, letterSpacing: "0.08em", color: "var(--accent-primary)" }}>
                 {devicePrompt.userCode}
               </code>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -124,7 +124,7 @@ export function DriveSyncModal({
                 </a>
               </div>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, fontSize: 11.5, color: "var(--text-secondary)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
               <span>Waiting for Google approval…</span>
               <div style={{ display: "flex", gap: 6 }}>
                 {onCheckSignInNow && (
@@ -142,16 +142,16 @@ export function DriveSyncModal({
 
         {nativeOAuthSupported && !localOAuthConfigured && onImportOAuthJson && (
           <div style={{ padding: 10, borderRadius: 10, background: "var(--surface-2)", border: "1px solid var(--border-subtle)", display: "flex", flexDirection: "column", gap: 6 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 600 }}>
+            <div style={{ fontSize: "var(--text-meta)", fontWeight: 600 }}>
               {androidNative ? "Android OAuth Setup" : "Desktop OAuth Setup"}
             </div>
-            <div style={{ fontSize: 11, color: "var(--text-secondary)" }}>
+            <div style={{ fontSize: "var(--text-micro)", color: "var(--text-secondary)" }}>
               Import or paste your Google OAuth <code>client_secret_*.json</code> once to enable Drive sync:
             </div>
             <input
               type="file"
               accept=".json,application/json"
-              style={{ fontSize: 11 }}
+              style={{ fontSize: "var(--text-micro)" }}
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
@@ -166,7 +166,7 @@ export function DriveSyncModal({
               value={oauthJsonDraft}
               onChange={(e) => setOauthJsonDraft(e.target.value)}
               placeholder='Paste {"installed":{"client_id":...,"client_secret":...}}'
-              style={{ width: "100%", fontSize: 11, fontFamily: "var(--font-mono)", padding: 6, borderRadius: 6, border: "1px solid var(--border-subtle)", background: "var(--surface-1)", color: "var(--text-primary)" }}
+              style={{ width: "100%", fontSize: "var(--text-micro)", fontFamily: "var(--font-mono)", padding: 6, borderRadius: 6, border: "1px solid var(--border-subtle)", background: "var(--surface-1)", color: "var(--text-primary)" }}
             />
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
               <button
@@ -182,12 +182,12 @@ export function DriveSyncModal({
         )}
 
         {nativeOAuthSupported && localOAuthConfigured && onClearOAuthConfig && !devicePrompt && (
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11.5, color: "var(--text-secondary)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
             <span>OAuth client credentials configured</span>
             <button
               type="button"
               className="pill-btn"
-              style={{ padding: "2px 8px", fontSize: 11 }}
+              style={{ padding: "2px 8px", fontSize: "var(--text-micro)" }}
               onClick={() => void onClearOAuthConfig()}
             >
               Reset OAuth JSON
@@ -195,7 +195,7 @@ export function DriveSyncModal({
           </div>
         )}
 
-        <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, fontSize: 12 }}>
+        <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, fontSize: "var(--text-meta)" }}>
           <span style={{ color: "var(--text-secondary)" }}>Conflict Policy:</span>
           <select
             className="select-pill"

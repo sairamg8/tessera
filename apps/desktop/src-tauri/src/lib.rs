@@ -26,17 +26,22 @@ pub fn run() {
             let app_handle = app.handle().clone();
             std::thread::spawn(move || {
                 for stream in instance_listener.incoming().flatten() {
-                    let mut buf = [0u8; 32];
-                    let mut s = stream;
-                    if let Ok(n) = s.read(&mut buf) {
-                        if std::str::from_utf8(&buf[..n])
-                            .unwrap_or("")
-                            .starts_with("TESSERA_SHOW")
-                        {
-                            let _ = s.write_all(b"TESSERA_ACK\n");
-                            window::show_main_window(&app_handle);
+                    let app_handle = app_handle.clone();
+                    std::thread::spawn(move || {
+                        let mut s = stream;
+                        let _ = s.set_read_timeout(Some(std::time::Duration::from_millis(250)));
+                        let _ = s.set_write_timeout(Some(std::time::Duration::from_millis(250)));
+                        let mut buf = [0u8; 32];
+                        if let Ok(n) = s.read(&mut buf) {
+                            if std::str::from_utf8(&buf[..n])
+                                .unwrap_or("")
+                                .starts_with("TESSERA_SHOW")
+                            {
+                                let _ = s.write_all(b"TESSERA_ACK\n");
+                                window::show_main_window(&app_handle);
+                            }
                         }
-                    }
+                    });
                 }
             });
 
@@ -100,7 +105,8 @@ pub fn run() {
             platform_commands::open_external_url,
             platform_commands::save_backup_file,
             platform_commands::send_desktop_notification,
-            platform_commands::sync_desktop_focus_alarm
+            platform_commands::sync_desktop_focus_alarm,
+            platform_commands::dismiss_desktop_focus_alarm
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tessera Flow desktop application");

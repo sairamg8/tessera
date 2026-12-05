@@ -28,7 +28,7 @@ export function AppAuxPanels({
   return (
     <>
         {prefs.view === "whiteboard" && (
-          <Suspense fallback={<div style={{ padding: 24, fontSize: 13, color: "var(--text-muted)" }}>Loading Whiteboard…</div>}>
+          <Suspense fallback={<div style={{ padding: 24, fontSize: "var(--text-secondary)", color: "var(--text-muted)" }}>Loading Whiteboard…</div>}>
             <WhiteboardView
               boards={snapshot.whiteboards}
               workspaces={snapshot.workspaces}
@@ -81,7 +81,7 @@ export function AppAuxPanels({
         )}
 
         {prefs.view === "constellation" && (
-          <Suspense fallback={<div style={{ padding: 24, fontSize: 13, color: "var(--text-muted)" }}>Loading Constellation…</div>}>
+          <Suspense fallback={<div style={{ padding: 24, fontSize: "var(--text-secondary)", color: "var(--text-muted)" }}>Loading Constellation…</div>}>
             <ConstellationView
               items={filteredItems}
               tethers={snapshot.tethers}
@@ -92,9 +92,10 @@ export function AppAuxPanels({
         )}
 
         {prefs.view === "river" && (
-          <Suspense fallback={<div style={{ padding: 24, fontSize: 13, color: "var(--text-muted)" }}>Loading Vitality River…</div>}>
+          <Suspense fallback={<div style={{ padding: 24, fontSize: "var(--text-secondary)", color: "var(--text-muted)" }}>Loading Vitality River…</div>}>
             <RiverView
               items={filteredItems}
+              allItems={snapshot.items}
               sessions={workspaceSessions}
               workspaces={snapshot.workspaces}
               onSelectItem={(id) => void openItemInZen(id)}
@@ -104,7 +105,7 @@ export function AppAuxPanels({
         )}
 
         {prefs.view === "docs" && (
-          <Suspense fallback={<div style={{ padding: 24, fontSize: 13, color: "var(--text-muted)" }}>Loading Docs…</div>}>
+          <Suspense fallback={<div style={{ padding: 24, fontSize: "var(--text-secondary)", color: "var(--text-muted)" }}>Loading Docs…</div>}>
             <DocsView />
           </Suspense>
         )}

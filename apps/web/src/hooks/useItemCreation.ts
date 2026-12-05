@@ -4,6 +4,7 @@ import type {
   ActiveFocusState,
   AppPreferences,
   Attachment,
+  CardAccent,
   CardType,
   TaskPriority,
   TaskStatus,
@@ -14,6 +15,11 @@ import type {
 import { ALL_WORKSPACES_ID, createActiveFocus, pauseActiveFocus, toLocalIsoDate } from "@tessera/core";
 import { AudioEngine } from "../services/audio";
 import { createLocalId } from "../services/createLocalId";
+import { resolveTaskCreationAutoStart } from "./itemCreationPolicy";
+
+export interface CommitNewItemOptions {
+  autoStart?: boolean;
+}
 
 export interface ItemDraftInput {
   title: string;
@@ -31,6 +37,7 @@ export interface ItemDraftInput {
   attribution?: string;
   sketchDataUrl?: string;
   dueDate?: string | null;
+  accent?: CardAccent;
   x?: number;
   y?: number;
 }
@@ -42,9 +49,10 @@ interface ItemCreationDependencies {
   setPrefs: Dispatch<SetStateAction<AppPreferences>>;
   setActiveFocus: Dispatch<SetStateAction<ActiveFocusState | null>>;
   setSnapshot: Dispatch<SetStateAction<TesseraSnapshot>>;
+  onRequestStartFocus?: (item: TesseraItem) => void;
 }
 
-export function useItemCreation({ snapshot, prefs, activeFocusRef, setPrefs, setActiveFocus, setSnapshot }: ItemCreationDependencies) {
+export function useItemCreation({ snapshot, prefs, activeFocusRef, setPrefs, setActiveFocus, setSnapshot, onRequestStartFocus }: ItemCreationDependencies) {
   const nextKeyNumRef = useRef(prefs.nextKeyNum);
   if (prefs.nextKeyNum > nextKeyNumRef.current) {
     nextKeyNumRef.current = prefs.nextKeyNum;
@@ -92,7 +100,7 @@ export function useItemCreation({ snapshot, prefs, activeFocusRef, setPrefs, set
         estimatedMin: safeEst,
         loggedMin: 0,
         dueDate: partial.dueDate !== undefined ? partial.dueDate : toLocalIsoDate(now),
-        accent: "amber",
+        accent: partial.accent ?? "amber",
         x: partial.x ?? 120 + (snapshot.items.length % 4) * 290,
         y: partial.y ?? Math.min(2650, 120 + Math.floor(snapshot.items.length / 4) * 210),
         createdAt: now,
@@ -103,17 +111,18 @@ export function useItemCreation({ snapshot, prefs, activeFocusRef, setPrefs, set
   );
 
   const commitNewItem = useCallback(
-    (partial: Parameters<typeof buildItemObject>[0]): TesseraItem => {
+    (partial: Parameters<typeof buildItemObject>[0], opts?: CommitNewItemOptions): TesseraItem => {
       const hasExplicitTitle = Boolean(partial.title.trim());
       const trimmedTitle = partial.title.trim() || "Untitled";
       const curFocus = activeFocusRef.current;
-      const canAutoStart =
-        prefs.autoStartNewTasks !== false &&
-        !curFocus &&
-        hasExplicitTitle &&
-        (partial.status === undefined || partial.status === "todo" || partial.status === "inprogress");
-      let newItem = buildItemObject({ ...partial, title: trimmedTitle });
-      if (canAutoStart) newItem = { ...newItem, status: "inprogress" };
+      const autoStartPlan = resolveTaskCreationAutoStart({
+        autoStartPref: prefs.autoStartNewTasks,
+        autoStartOverride: opts?.autoStart,
+        hasActiveFocus: Boolean(curFocus),
+        hasExplicitTitle,
+        requestedStatus: partial.status
+      });
+      const newItem = buildItemObject({ ...partial, title: trimmedTitle, status: autoStartPlan.nextStatus });
       const numMatch = /^TES-(\d+)$/.exec(newItem.key);
       const usedNum = numMatch ? Number(numMatch[1]) : nextKeyNumRef.current;
       nextKeyNumRef.current = Math.max(nextKeyNumRef.current, usedNum + 1);
@@ -139,11 +148,12 @@ export function useItemCreation({ snapshot, prefs, activeFocusRef, setPrefs, set
           )
         ]
       }));
-      if (canAutoStart) setActiveFocus(createActiveFocus(newItem, newItem.createdAt, "web"));
+      if (autoStartPlan.startImmediately) setActiveFocus(createActiveFocus(newItem, newItem.createdAt, "web"));
+      else if (autoStartPlan.requestFocusSwitch) onRequestStartFocus?.(newItem);
       AudioEngine.playPop(560, 0.06);
       return newItem;
     },
-    [buildItemObject, prefs.autoStartNewTasks, prefs.nextKeyNum, prefs.singleWipMode, setActiveFocus, snapshot.items]
+    [buildItemObject, onRequestStartFocus, prefs.autoStartNewTasks, prefs.nextKeyNum, prefs.singleWipMode, setActiveFocus, snapshot.items]
   );
 
   return { allocateNextKeyNum, buildItemObject, commitNewItem };

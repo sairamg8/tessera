@@ -6,9 +6,10 @@ interface DeskCameraOptions {
   scopedItems: TesseraItem[];
   allItems: TesseraItem[];
   cancelCardDragRef: RefObject<(() => void) | null>;
+  cancelTetherDragRef?: RefObject<(() => void) | null>;
 }
 
-export function useDeskCamera({ viewportRef, scopedItems, allItems, cancelCardDragRef }: DeskCameraOptions) {
+export function useDeskCamera({ viewportRef, scopedItems, allItems, cancelCardDragRef, cancelTetherDragRef }: DeskCameraOptions) {
   const [pan, setPan] = useState({ x: 48, y: 78 });
   const [zoom, setZoom] = useState(0.88);
   const panRef = useRef(pan);
@@ -110,8 +111,18 @@ export function useDeskCamera({ viewportRef, scopedItems, allItems, cancelCardDr
   }, []);
 
   useEffect(() => {
+    const resetInteractions = () => {
+      activePointersRef.current.clear();
+      pinchPrevRef.current = null;
+      panPrevRef.current = null;
+    };
+
     const onWinMove = (mv: PointerEvent) => {
       if (!activePointersRef.current.has(mv.pointerId)) return;
+      if (mv.pointerType === "mouse" && mv.buttons === 0) {
+        resetInteractions();
+        return;
+      }
       activePointersRef.current.set(mv.pointerId, { x: mv.clientX, y: mv.clientY });
 
       if (activePointersRef.current.size >= 2) {
@@ -164,14 +175,19 @@ export function useDeskCamera({ viewportRef, scopedItems, allItems, cancelCardDr
     window.addEventListener("pointermove", onWinMove);
     window.addEventListener("pointerup", onWinUp);
     window.addEventListener("pointercancel", onWinUp);
+    window.addEventListener("blur", resetInteractions);
+    window.addEventListener("contextmenu", resetInteractions);
     return () => {
       window.removeEventListener("pointermove", onWinMove);
       window.removeEventListener("pointerup", onWinUp);
       window.removeEventListener("pointercancel", onWinUp);
+      window.removeEventListener("blur", resetInteractions);
+      window.removeEventListener("contextmenu", resetInteractions);
     };
   }, [clampPan, computePinchMetrics]);
 
   const handleViewportPointerDownCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest(".desk-tabs-bar, .desk-hud, button, input, select, a, label")) return;
 
@@ -180,6 +196,8 @@ export function useDeskCamera({ viewportRef, scopedItems, allItems, cancelCardDr
     if (activePointersRef.current.size >= 2) {
       cancelCardDragRef.current?.();
       cancelCardDragRef.current = null;
+      cancelTetherDragRef?.current?.();
+      if (cancelTetherDragRef) cancelTetherDragRef.current = null;
       panPrevRef.current = null;
       pinchPrevRef.current = computePinchMetrics();
     } else if (!target.closest(".desk-card")) {

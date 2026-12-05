@@ -11,8 +11,11 @@ import com.getcapacitor.JSObject;
 import org.json.JSONObject;
 
 import java.nio.charset.StandardCharsets;
+import java.security.InvalidKeyException;
 import java.security.KeyStore;
+import java.security.UnrecoverableKeyException;
 
+import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -47,12 +50,7 @@ final class NativeOAuthStorage {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
 
-    private static SecretKey getOrCreateSecretKey() throws Exception {
-        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
-        ks.load(null);
-        if (ks.containsAlias(KEYSTORE_ALIAS)) {
-            return ((KeyStore.SecretKeyEntry) ks.getEntry(KEYSTORE_ALIAS, null)).getSecretKey();
-        }
+    private static SecretKey generateSecretKey() throws Exception {
         KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
         kg.init(new KeyGenParameterSpec.Builder(
             KEYSTORE_ALIAS,
@@ -65,20 +63,55 @@ final class NativeOAuthStorage {
         return kg.generateKey();
     }
 
+    private static SecretKey getOrCreateSecretKey() throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if (ks.containsAlias(KEYSTORE_ALIAS)) {
+            try {
+                KeyStore.Entry entry = ks.getEntry(KEYSTORE_ALIAS, null);
+                if (entry instanceof KeyStore.SecretKeyEntry) {
+                    SecretKey key = ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+                    if (key != null) return key;
+                }
+            } catch (UnrecoverableKeyException ignored) {
+            }
+            ks.deleteEntry(KEYSTORE_ALIAS);
+        }
+        return generateSecretKey();
+    }
+
+    private static SecretKey resetSecretKey() throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if (ks.containsAlias(KEYSTORE_ALIAS)) {
+            ks.deleteEntry(KEYSTORE_ALIAS);
+        }
+        return generateSecretKey();
+    }
+
+    private static String encryptWithKey(SecretKey key, String plain) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, key);
+        byte[] iv = cipher.getIV();
+        byte[] enc = cipher.doFinal(plain.getBytes(StandardCharsets.UTF_8));
+        byte[] combined = new byte[iv.length + enc.length];
+        System.arraycopy(iv, 0, combined, 0, iv.length);
+        System.arraycopy(enc, 0, combined, iv.length, enc.length);
+        return ENC_PREFIX + Base64.encodeToString(combined, Base64.NO_WRAP);
+    }
+
     String encryptSecret(String plain) {
         if (plain == null || plain.isEmpty()) return plain;
         try {
-            SecretKey key = getOrCreateSecretKey();
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, key);
-            byte[] iv = cipher.getIV();
-            byte[] enc = cipher.doFinal(plain.getBytes(StandardCharsets.UTF_8));
-            byte[] combined = new byte[iv.length + enc.length];
-            System.arraycopy(iv, 0, combined, 0, iv.length);
-            System.arraycopy(enc, 0, combined, iv.length, enc.length);
-            return ENC_PREFIX + Base64.encodeToString(combined, Base64.NO_WRAP);
+            return encryptWithKey(getOrCreateSecretKey(), plain);
+        } catch (InvalidKeyException | UnrecoverableKeyException e) {
+            try {
+                return encryptWithKey(resetSecretKey(), plain);
+            } catch (Exception retryErr) {
+                throw new IllegalStateException("AndroidKeyStore encryption failed after key reset", retryErr);
+            }
         } catch (Exception e) {
-            return plain;
+            throw new IllegalStateException("AndroidKeyStore encryption failed", e);
         }
     }
 
@@ -96,6 +129,13 @@ final class NativeOAuthStorage {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));
             return new String(cipher.doFinal(enc), StandardCharsets.UTF_8);
+        } catch (InvalidKeyException | UnrecoverableKeyException | AEADBadTagException e) {
+            try {
+                resetSecretKey();
+            } catch (Exception ignored) {
+            }
+            clearConfig();
+            return null;
         } catch (Exception e) {
             return null;
         }

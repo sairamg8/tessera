@@ -1,4 +1,5 @@
 import type { CardType, TaskStatus, Workspace } from "@tessera/core";
+import { AutoStartTogglePill } from "./AutoStartTogglePill";
 
 interface DesktopQuickAddRowProps {
   isAllWs: boolean;
@@ -15,12 +16,15 @@ interface DesktopQuickAddRowProps {
   setNewEstMin: (minutes: number) => void;
   newTags: string;
   setNewTags: (tags: string) => void;
+  autoStart: boolean;
+  hasActiveFocus: boolean;
+  onToggleAutoStart: () => void;
   statusOptions: Array<{ key: string; label: string }>;
   submitInline: () => void;
 }
 
 export function DesktopQuickAddRow(props: DesktopQuickAddRowProps) {
-  const { isAllWs, workspaces, newWsId, setNewWsId, newTitle, setNewTitle, newStatus, setNewStatus, newType, setNewType, newEstMin, setNewEstMin, newTags, setNewTags, statusOptions, submitInline } = props;
+  const { isAllWs, workspaces, newWsId, setNewWsId, newTitle, setNewTitle, newStatus, setNewStatus, newType, setNewType, newEstMin, setNewEstMin, newTags, setNewTags, autoStart, hasActiveFocus, onToggleAutoStart, statusOptions, submitInline } = props;
   return (
               <tr className="jira-inline-row">
                 <td><span className="key-badge">NEW</span></td>
@@ -51,8 +55,8 @@ export function DesktopQuickAddRow(props: DesktopQuickAddRowProps) {
                     ))}
                   </select>
                 </td>
-                <td style={{ color: "var(--text-muted)", fontSize: 12 }}>—</td>
-                <td style={{ color: "var(--text-muted)", fontSize: 12 }}>Auto</td>
+                <td style={{ color: "var(--text-muted)", fontSize: "var(--text-meta)" }}>—</td>
+                <td style={{ color: "var(--text-muted)", fontSize: "var(--text-meta)" }}>Auto</td>
                 <td>
                   <input
                     type="number"
@@ -79,7 +83,15 @@ export function DesktopQuickAddRow(props: DesktopQuickAddRowProps) {
                   />
                 </td>
                 <td>
-                  <button type="button" className="primary-btn" onClick={submitInline}>+ Add</button>
+                  <div className="desktop-quick-add-actions">
+                    <AutoStartTogglePill
+                      checked={autoStart}
+                      hasActiveFocus={hasActiveFocus}
+                      onToggle={onToggleAutoStart}
+                      compact
+                    />
+                    <button type="button" className="primary-btn" onClick={submitInline}>+ Add</button>
+                  </div>
                 </td>
               </tr>  );
 }

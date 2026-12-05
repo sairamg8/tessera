@@ -21,16 +21,23 @@ export function DeskScopeControls({
   onChangeDeskTimeFilter, onChangeVitalityFilter
 }: DeskScopeControlsProps) {
   const deskMenuRef = useRef<HTMLDivElement>(null);
+  const filterMenuRef = useRef<HTMLDivElement>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [deskMenuOpen, setDeskMenuOpen] = useState(false);
   useEffect(() => {
-    if (!deskMenuOpen) return;
+    if (controlsHidden) {
+      setDeskMenuOpen(false);
+      setShowFilters(false);
+      return;
+    }
+    if (!deskMenuOpen && !showFilters) return;
     const onDoc = (event: MouseEvent) => {
       if (deskMenuRef.current && !deskMenuRef.current.contains(event.target as Node)) setDeskMenuOpen(false);
+      if (filterMenuRef.current && !filterMenuRef.current.contains(event.target as Node)) setShowFilters(false);
     };
     document.addEventListener("click", onDoc);
     return () => document.removeEventListener("click", onDoc);
-  }, [deskMenuOpen]);
+  }, [controlsHidden, deskMenuOpen, showFilters]);
   const scopeLabel: Record<TimeFilter, string> = {
     today: "Today Only", this_week: "This Week", last_week: "Last Week",
     this_month: "This Month", this_year: "This Year", all: "All Time"
@@ -60,8 +67,8 @@ export function DeskScopeControls({
             </button>
 
             {deskMenuOpen && (
-              <div className="popover-menu ws-switch-popover" style={{ width: 235 }}>
-                <div style={{ fontSize: 10.5, fontWeight: 700, color: "var(--text-muted)", padding: "2px 8px" }}>
+              <div className="popover-menu ws-switch-popover">
+                <div style={{ fontSize: "var(--text-micro)", fontWeight: 700, color: "var(--text-muted)", padding: "2px 8px" }}>
                   DESK CANVAS TABS
                 </div>
                 {visibleTabs.map((tab) => (
@@ -106,11 +113,13 @@ export function DeskScopeControls({
             )}
           </div>
 
-          <div style={{ position: "relative" }}>
+          <div ref={filterMenuRef} style={{ position: "relative" }}>
             <button
               type="button"
               className="pill-btn"
-              onClick={() => {
+              aria-expanded={showFilters}
+              onClick={(e) => {
+                e.stopPropagation();
                 setDeskMenuOpen(false);
                 setShowFilters((s) => !s);
               }}
@@ -119,8 +128,8 @@ export function DeskScopeControls({
               <span>{scopeLabel[deskTimeFilter]} · Filters ▾</span>
             </button>
             {showFilters && (
-              <div className="popover-menu" style={{ left: 0, right: "auto", width: 256 }}>
-                <div style={{ fontSize: 10.5, fontWeight: 700, color: "var(--text-muted)", padding: "2px 6px" }}>
+              <div className="popover-menu ws-switch-popover desk-filter-popover">
+                <div style={{ fontSize: "var(--text-micro)", fontWeight: 700, color: "var(--text-muted)", padding: "2px 6px" }}>
                   DESK TIME SCOPE
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 4, padding: "2px 4px" }}>
@@ -135,7 +144,7 @@ export function DeskScopeControls({
                     </button>
                   ))}
                 </div>
-                <div style={{ fontSize: 10.5, fontWeight: 700, color: "var(--text-muted)", padding: "6px 6px 2px" }}>
+                <div style={{ fontSize: "var(--text-micro)", fontWeight: 700, color: "var(--text-muted)", padding: "6px 6px 2px" }}>
                   VITALITY FILTER
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 4, padding: "2px 4px" }}>

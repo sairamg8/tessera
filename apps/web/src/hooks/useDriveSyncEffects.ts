@@ -7,6 +7,7 @@ interface DriveSyncEffectDependencies {
   syncState: PersistedSyncState;
   driveConnected: boolean;
   hasPendingDeviceAuth: boolean;
+  hasPendingConflicts: boolean;
   isOnline: boolean;
   setIsOnline: Dispatch<SetStateAction<boolean>>;
   setActiveFocus: Dispatch<SetStateAction<ActiveFocusState | null>>;
@@ -19,11 +20,13 @@ interface DriveSyncEffectDependencies {
 }
 
 export function useDriveSyncEffects({
-  pendingSync, syncState, driveConnected, hasPendingDeviceAuth, isOnline, setIsOnline, setActiveFocus,
+  pendingSync, syncState, driveConnected, hasPendingDeviceAuth, hasPendingConflicts, isOnline, setIsOnline, setActiveFocus,
   driveConnectedRef, syncStateRef, backoffAttemptRef, lastPullAtRef, retryTimerRef, runDriveSync
 }: DriveSyncEffectDependencies) {
   const hasPendingDeviceAuthRef = useRef(hasPendingDeviceAuth);
   hasPendingDeviceAuthRef.current = hasPendingDeviceAuth;
+  const hasPendingConflictsRef = useRef(hasPendingConflicts);
+  hasPendingConflictsRef.current = hasPendingConflicts;
 
   useEffect(() => {
     return () => {
@@ -31,21 +34,21 @@ export function useDriveSyncEffects({
     };
   }, [retryTimerRef]);
 
-  // Action-based dirty-debounced auto-sync (3s after edits; zero requests when idle)
+  // Action-based dirty-debounced auto-sync (3s after edits; paused while conflict queue is active)
   useEffect(() => {
-    if (!pendingSync || !driveConnected || !isOnline) return;
+    if (!pendingSync || !driveConnected || !isOnline || hasPendingConflicts) return;
     const timer = window.setTimeout(() => {
       void runDriveSync({ silent: true, uploadIfClean: true });
     }, 3000);
     return () => window.clearTimeout(timer);
-  }, [pendingSync, syncState.localSeq, driveConnected, isOnline, runDriveSync]);
+  }, [pendingSync, syncState.localSeq, driveConnected, isOnline, hasPendingConflicts, runDriveSync]);
 
   // Online flush & visibility-return pull (to catch Android/Desktop changes)
   useEffect(() => {
     const onOnline = () => {
       setIsOnline(true);
       backoffAttemptRef.current = 0;
-      if (driveConnectedRef.current) {
+      if (driveConnectedRef.current && !hasPendingConflictsRef.current) {
         void runDriveSync({ silent: true, uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq });
       }
     };
@@ -54,6 +57,7 @@ export function useDriveSyncEffects({
       if (document.visibilityState === "hidden") {
         if (
           !hasPendingDeviceAuthRef.current &&
+          !hasPendingConflictsRef.current &&
           driveConnectedRef.current &&
           navigator.onLine &&
           syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq
@@ -65,6 +69,7 @@ export function useDriveSyncEffects({
       if (document.visibilityState === "visible") {
         setActiveFocus((cur) => (cur && cur.running ? tickActiveFocus(cur, Date.now()).next : cur));
         if (
+          !hasPendingConflictsRef.current &&
           driveConnectedRef.current &&
           navigator.onLine &&
           Date.now() - lastPullAtRef.current > 30_000

@@ -110,7 +110,7 @@ export function NewBoardWizardModal({
           onChange={(e) => setTitle(e.target.value)}
         />
 
-        <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5 }}>
+        <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "var(--text-meta)" }}>
           <span>Workspace Folder:</span>
           <select
             className="select-pill"
@@ -158,7 +158,7 @@ export function NewBoardWizardModal({
         )}
 
         {mode === "new_task" && (
-          <div style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 12 }}>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", fontSize: "var(--text-meta)" }}>
             <label style={{ display: "flex", alignItems: "center", gap: 5 }}>
               Priority:
               <select className="select-pill" value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
@@ -187,7 +187,7 @@ export function NewBoardWizardModal({
         )}
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
+          <span style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>
             {pinned ? "📌 Pinned open" : "Auto-closes on create"}
           </span>
           <div style={{ display: "flex", gap: 8 }}>

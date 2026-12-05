@@ -106,28 +106,34 @@ pub async fn oauth_google_device_start() -> Result<DeviceCodePrompt, String> {
     }
 }
 
+fn device_poll_pending() -> DevicePollResult {
+    DevicePollResult {
+        status: "pending".to_string(),
+        access_token: None,
+        expires_at: None,
+        email: None,
+        error: None,
+    }
+}
+
+fn device_poll_error(message: impl Into<String>) -> DevicePollResult {
+    DevicePollResult {
+        status: "error".to_string(),
+        access_token: None,
+        expires_at: None,
+        email: None,
+        error: Some(message.into()),
+    }
+}
+
 #[tauri::command]
 pub async fn oauth_google_device_poll(device_code: String) -> Result<DevicePollResult, String> {
     let creds = match load_oauth_credentials() {
         Some(c) => c,
-        None => {
-            return Ok(DevicePollResult {
-                status: "error".to_string(),
-                access_token: None,
-                expires_at: None,
-                email: None,
-                error: Some("OAuth credentials missing".to_string()),
-            });
-        }
+        None => return Ok(device_poll_error("OAuth credentials missing")),
     };
     if device_code.is_empty() {
-        return Ok(DevicePollResult {
-            status: "error".to_string(),
-            access_token: None,
-            expires_at: None,
-            email: None,
-            error: Some("Missing deviceCode".to_string()),
-        });
+        return Ok(device_poll_error("Missing deviceCode"));
     }
 
     let client = http_client();
@@ -143,53 +149,31 @@ pub async fn oauth_google_device_poll(device_code: String) -> Result<DevicePollR
         .await
     {
         Ok(r) => r,
-        Err(_) => {
-            return Ok(DevicePollResult {
-                status: "pending".to_string(),
-                access_token: None,
-                expires_at: None,
-                email: None,
-                error: None,
-            });
-        }
+        Err(_) => return Ok(device_poll_pending()),
     };
 
     let status_code = res.status();
     let body = match res.text().await {
         Ok(b) => b,
-        Err(_) => {
-            return Ok(DevicePollResult {
-                status: "pending".to_string(),
-                access_token: None,
-                expires_at: None,
-                email: None,
-                error: None,
-            });
-        }
+        Err(_) => return Ok(device_poll_pending()),
     };
     let data: GoogleTokenResponse = match serde_json::from_str(&body) {
         Ok(d) => d,
         Err(_) => {
-            return Ok(DevicePollResult {
-                status: "pending".to_string(),
-                access_token: None,
-                expires_at: None,
-                email: None,
-                error: None,
-            });
+            if status_code.is_server_error() {
+                return Ok(device_poll_pending());
+            }
+            return Ok(device_poll_error(format!(
+                "Unexpected Google OAuth response (HTTP {})",
+                status_code.as_u16()
+            )));
         }
     };
 
     if !status_code.is_success() || data.access_token.is_none() {
         let code = data.error.as_deref().unwrap_or("");
         if code == "authorization_pending" {
-            return Ok(DevicePollResult {
-                status: "pending".to_string(),
-                access_token: None,
-                expires_at: None,
-                email: None,
-                error: None,
-            });
+            return Ok(device_poll_pending());
         }
         if code == "slow_down" {
             return Ok(DevicePollResult {
@@ -200,25 +184,14 @@ pub async fn oauth_google_device_poll(device_code: String) -> Result<DevicePollR
                 error: None,
             });
         }
-        if status_code.is_server_error() || code.is_empty() {
-            return Ok(DevicePollResult {
-                status: "pending".to_string(),
-                access_token: None,
-                expires_at: None,
-                email: None,
-                error: None,
-            });
+        if status_code.is_server_error() {
+            return Ok(device_poll_pending());
         }
-        return Ok(DevicePollResult {
-            status: "error".to_string(),
-            access_token: None,
-            expires_at: None,
-            email: None,
-            error: data
-                .error_description
+        return Ok(device_poll_error(
+            data.error_description
                 .or(data.error)
-                .or(Some("Sign-in failed".to_string())),
-        });
+                .unwrap_or_else(|| format!("Sign-in failed (HTTP {})", status_code.as_u16())),
+        ));
     }
 
     let access_token = data.access_token.unwrap_or_default();
@@ -242,11 +215,15 @@ pub async fn oauth_google_device_poll(device_code: String) -> Result<DevicePollR
         .refresh_token
         .or_else(|| existing.as_ref().map(|e| e.refresh_token.clone()))
     {
-        save_stored_tokens(&StoredTokens {
+        if let Err(err) = save_stored_tokens(&StoredTokens {
             refresh_token,
             email: resolved_email.clone(),
             updated_at: unix_now_ms(),
-        })?;
+        }) {
+            return Ok(device_poll_error(format!(
+                "Google sign-in approved, but failed to persist OAuth tokens: {err}"
+            )));
+        }
     }
 
     Ok(DevicePollResult {

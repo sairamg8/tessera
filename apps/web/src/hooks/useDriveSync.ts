@@ -3,7 +3,8 @@ import type { ActiveFocusState, AppPreferences, DriveSyncMeta, PersistedSyncStat
 import { ALL_WORKSPACES_ID, computeActiveElapsedMs, finalizeFocusSession, isSnapshotEquivalent, mergeSnapshots3Way, tickActiveFocus } from "@tessera/core";
 import { saveActiveFocusUpdatedAt } from "../services/storage";
 import { AudioEngine } from "../services/audio";
-import { refreshLocalOAuthToken, syncWithGoogleDrive } from "../services/storage";
+import { refreshLocalOAuthTokenWithStatus, syncWithGoogleDrive } from "../services/storage";
+import { buildConflictBaseSnapshot } from "./driveConflictHelpers";
 
 interface DriveSyncDependencies {
   localOAuthConfiguredRef: MutableRefObject<boolean>;
@@ -82,13 +83,23 @@ export function useDriveSync({
       syncInFlightRef.current = true;
       setSyncing(true);
 
+      const markAuthRevoked = () => {
+        oauthTokenRef.current = null;
+        driveConnectedRef.current = false;
+        setDriveMeta((m) => (m.connected ? { ...m, connected: false } : m));
+      };
+
       const getFreshToken = async (): Promise<string | null> => {
-        let token = oauthTokenRef.current?.accessToken ?? null;
-        if (localOAuthConfiguredRef.current && (!token || Date.now() >= (oauthTokenRef.current?.expiresAt ?? 0) - 60_000)) {
-          const refreshed = await refreshLocalOAuthToken();
+        const current = oauthTokenRef.current;
+        let token = current && Date.now() < current.expiresAt ? current.accessToken : null;
+        if (localOAuthConfiguredRef.current && (!current || Date.now() >= current.expiresAt - 60_000)) {
+          const { token: refreshed, revoked } = await refreshLocalOAuthTokenWithStatus();
           if (refreshed) {
             oauthTokenRef.current = { accessToken: refreshed.accessToken, expiresAt: refreshed.expiresAt };
             token = refreshed.accessToken;
+          } else if (revoked) {
+            markAuthRevoked();
+            throw new Error("Google Drive session was revoked or expired — please sign in again in Drive Sync");
           }
         }
         return token;
@@ -99,13 +110,19 @@ export function useDriveSync({
           pendingResyncRef.current = false;
           const policy = drivePolicyRef.current;
           const token = await getFreshToken();
-          if (silent && driveConnectedRef.current && isOnlineRef.current && !token) {
-            throw new Error("Google Drive authorization is unavailable; retrying sync");
+          if (driveConnectedRef.current && !token) {
+            throw new Error(
+              silent
+                ? "Google Drive authorization is unavailable; retrying sync"
+                : "Google Drive authorization expired — please sign in again in Drive Sync"
+            );
           }
 
           let resolved = false;
           for (let attempt = 0; attempt < 3; attempt++) {
             const capturedSeq = syncStateRef.current.localSeq;
+            const capturedSyncState = syncStateRef.current;
+            const capturedBase = capturedSyncState.baseSnapshot;
             const localPayload: TesseraSnapshot = {
               ...snapshotRef.current,
               activeFocus: activeFocusRef.current,
@@ -114,11 +131,15 @@ export function useDriveSync({
 
             const res = await syncWithGoogleDrive({
               local: localPayload,
-              syncState: syncStateRef.current,
+              syncState: capturedSyncState,
               accessToken: token,
               refreshToken: async () => {
                 if (!localOAuthConfiguredRef.current) return null;
-                const refreshed = await refreshLocalOAuthToken();
+                const { token: refreshed, revoked } = await refreshLocalOAuthTokenWithStatus();
+                if (revoked) {
+                  markAuthRevoked();
+                  return null;
+                }
                 if (!refreshed) return null;
                 oauthTokenRef.current = { accessToken: refreshed.accessToken, expiresAt: refreshed.expiresAt };
                 return refreshed.accessToken;
@@ -130,11 +151,13 @@ export function useDriveSync({
             lastPullAtRef.current = Date.now();
 
             if (res.status === "retry_conflict") {
-              setSyncState((s) => ({
-                ...s,
-                lastSyncedFileId: res.remoteFileId ?? s.lastSyncedFileId,
-                lastSyncedRevId: res.remoteRevId ?? s.lastSyncedRevId
-              }));
+              const retrySyncState: PersistedSyncState = {
+                ...syncStateRef.current,
+                lastSyncedFileId: res.remoteFileId ?? syncStateRef.current.lastSyncedFileId,
+                lastSyncedRevId: res.remoteRevId ?? syncStateRef.current.lastSyncedRevId
+              };
+              syncStateRef.current = retrySyncState;
+              setSyncState(retrySyncState);
               continue;
             }
 
@@ -147,16 +170,119 @@ export function useDriveSync({
               break;
             }
 
+            const reconcilePrefsFromMerged = (merged: TesseraSnapshot) => {
+              setPrefs((p) => {
+                const nextKey = allocateNextKeyNum(merged.items, p.nextKeyNum);
+                const aliveWorkspaces = merged.workspaces.filter((w) => !w.deletedAt);
+                const aliveClusters = (merged.clusters ?? []).filter((c) => !c.deletedAt);
+                const aliveBoardTabs = (merged.boardTabs ?? []).filter((t) => !t.deletedAt);
+                const aliveDeskTabs = (merged.deskTabs ?? []).filter((t) => !t.deletedAt);
+                const aliveBoards = (merged.whiteboards ?? []).filter((b) => !b.deletedAt);
+                const nextWorkspaceId = p.activeWorkspaceId === ALL_WORKSPACES_ID || aliveWorkspaces.some((w) => w.id === p.activeWorkspaceId)
+                  ? p.activeWorkspaceId : ALL_WORKSPACES_ID;
+                const nextBoardTabId =
+                  p.activeBoardTabId === "workflow" || aliveBoardTabs.some((t) => t.id === p.activeBoardTabId)
+                    ? p.activeBoardTabId
+                    : (aliveBoardTabs[0]?.id ?? "workflow");
+                const nextDeskTabId =
+                  p.activeDeskTabId === "desk_all" || aliveDeskTabs.some((t) => t.id === p.activeDeskTabId)
+                    ? p.activeDeskTabId
+                    : (aliveDeskTabs[0]?.id ?? "desk_all");
+                const nextWbId =
+                  p.activeWhiteboardId && aliveBoards.some((b) => b.id === p.activeWhiteboardId)
+                    ? p.activeWhiteboardId
+                    : (aliveBoards[0]?.id ?? null);
+                const nextDeskTab = aliveDeskTabs.find((t) => t.id === nextDeskTabId);
+                const deskTabWasRemoved = nextDeskTabId !== p.activeDeskTabId;
+                const nextClusterFilter = deskTabWasRemoved ? (nextDeskTab?.clusterId ?? "all")
+                  : p.clusterFilter === "all" || aliveClusters.some((c) => c.id === p.clusterFilter) ? p.clusterFilter : "all";
+                if (
+                  nextKey === p.nextKeyNum &&
+                  nextWorkspaceId === p.activeWorkspaceId && nextClusterFilter === p.clusterFilter &&
+                  nextBoardTabId === p.activeBoardTabId &&
+                  nextDeskTabId === p.activeDeskTabId &&
+                  nextWbId === p.activeWhiteboardId
+                ) {
+                  return p;
+                }
+                return {
+                  ...p,
+                  nextKeyNum: nextKey,
+                  activeWorkspaceId: nextWorkspaceId,
+                  clusterFilter: nextClusterFilter,
+                  activeBoardTabId: nextBoardTabId,
+                  activeDeskTabId: nextDeskTabId,
+                  activeWhiteboardId: nextWbId
+                };
+              });
+            };
+
+            const applyFocusAndMergedSnapshot = (merged: TesseraSnapshot) => {
+              let mergedSnapshot = merged;
+              let finalizedLocallyDeletedFocus = false;
+              if ((merged.activeFocusUpdatedAt ?? 0) > activeFocusUpdatedAtRef.current) {
+                activeFocusUpdatedAtRef.current = merged.activeFocusUpdatedAt ?? 0;
+                saveActiveFocusUpdatedAt(activeFocusUpdatedAtRef.current);
+                const rawRemoteFocus = merged.activeFocus ?? null;
+                const remoteItemAlive = rawRemoteFocus ? merged.items.some((i) => i.id === rawRemoteFocus.itemId && !i.deletedAt) : false;
+                const normalizedFocus = (remoteItemAlive ? rawRemoteFocus : null)?.running
+                  ? tickActiveFocus(rawRemoteFocus!, Date.now()).next : (remoteItemAlive ? rawRemoteFocus : null);
+                lastSeenFocusSigRef.current = normalizedFocus
+                  ? `${normalizedFocus.itemId}:${normalizedFocus.running}:${normalizedFocus.plannedSec}:${normalizedFocus.interruptions.length}` : "none";
+                const previousLocalFocus = activeFocusRef.current;
+                activeFocusRef.current = normalizedFocus;
+                setActiveFocus(normalizedFocus);
+                const deletedLocalFocusItem = previousLocalFocus
+                  ? merged.items.find((item) => item.id === previousLocalFocus.itemId && Boolean(item.deletedAt)) : null;
+                if (previousLocalFocus && deletedLocalFocusItem && previousLocalFocus.itemId !== normalizedFocus?.itemId) {
+                  const now = Date.now();
+                  const elapsedSec = Math.floor(computeActiveElapsedMs(previousLocalFocus, now) / 1000);
+                  if (elapsedSec >= 15) {
+                    const session = finalizeFocusSession(previousLocalFocus, deletedLocalFocusItem, false, now);
+                    mergedSnapshot = {
+                      ...merged,
+                      updatedAt: now,
+                      sessions: [session, ...merged.sessions],
+                      items: merged.items.map((item) => item.id === deletedLocalFocusItem.id
+                        ? { ...item, loggedMin: item.loggedMin + session.actualMinutes, updatedAt: now } : item)
+                    };
+                    finalizedLocallyDeletedFocus = true;
+                  }
+                }
+              }
+              if (!isSnapshotEquivalent(snapshotRef.current, mergedSnapshot)) {
+                snapshotRef.current = mergedSnapshot;
+                if (finalizedLocallyDeletedFocus) setSnapshot(mergedSnapshot);
+                else setRawSnapshot(mergedSnapshot);
+              }
+            };
+
             if (res.status === "conflicts") {
-              // Advance baseSnapshot to remoteSnapshot so user resolution won't re-trigger the same conflict
-              setSyncState((s) => ({
-                ...s,
-                lastSyncedFileId: res.remoteFileId ?? s.lastSyncedFileId,
-                lastSyncedRevId: res.remoteRevId ?? s.lastSyncedRevId,
-                baseSnapshot: res.remoteSnapshot ?? s.baseSnapshot
-              }));
+              let conflictsToPrompt = res.conflicts;
+              let mergedToApply = res.merged;
+              if (syncStateRef.current.localSeq !== capturedSeq && res.remoteSnapshot) {
+                const latestLocalPayload: TesseraSnapshot = {
+                  ...snapshotRef.current,
+                  activeFocus: activeFocusRef.current,
+                  activeFocusUpdatedAt: activeFocusUpdatedAtRef.current || undefined
+                };
+                const reMerged = mergeSnapshots3Way(capturedBase, latestLocalPayload, res.remoteSnapshot, policy);
+                mergedToApply = reMerged.merged;
+                conflictsToPrompt = reMerged.conflicts;
+                pendingResyncRef.current = conflictsToPrompt.length === 0;
+              }
+              reconcilePrefsFromMerged(mergedToApply);
+              applyFocusAndMergedSnapshot(mergedToApply);
+              const nextSyncState: PersistedSyncState = {
+                ...syncStateRef.current,
+                lastSyncedFileId: res.remoteFileId ?? syncStateRef.current.lastSyncedFileId,
+                lastSyncedRevId: res.remoteRevId ?? syncStateRef.current.lastSyncedRevId,
+                baseSnapshot: buildConflictBaseSnapshot(capturedBase, res.remoteSnapshot, conflictsToPrompt)
+              };
+              syncStateRef.current = nextSyncState;
+              setSyncState(nextSyncState);
               setSyncOpen(false);
-              setPendingConflicts(res.conflicts);
+              setPendingConflicts(conflictsToPrompt);
               resolved = true;
               break;
             }
@@ -165,109 +291,57 @@ export function useDriveSync({
             backoffAttemptRef.current = 0;
             setSyncError(false);
 
-            setPrefs((p) => {
-              const nextKey = allocateNextKeyNum(res.merged.items, p.nextKeyNum);
-              const aliveWorkspaces = res.merged.workspaces.filter((w) => !w.deletedAt);
-              const aliveClusters = (res.merged.clusters ?? []).filter((c) => !c.deletedAt);
-              const aliveBoardTabs = (res.merged.boardTabs ?? []).filter((t) => !t.deletedAt);
-              const aliveDeskTabs = (res.merged.deskTabs ?? []).filter((t) => !t.deletedAt);
-              const aliveBoards = (res.merged.whiteboards ?? []).filter((b) => !b.deletedAt);
-              const nextWorkspaceId = p.activeWorkspaceId === ALL_WORKSPACES_ID || aliveWorkspaces.some((w) => w.id === p.activeWorkspaceId)
-                ? p.activeWorkspaceId : ALL_WORKSPACES_ID;
-              const nextBoardTabId =
-                p.activeBoardTabId === "workflow" || aliveBoardTabs.some((t) => t.id === p.activeBoardTabId)
-                  ? p.activeBoardTabId
-                  : (aliveBoardTabs[0]?.id ?? "workflow");
-              const nextDeskTabId =
-                p.activeDeskTabId === "desk_all" || aliveDeskTabs.some((t) => t.id === p.activeDeskTabId)
-                  ? p.activeDeskTabId
-                  : (aliveDeskTabs[0]?.id ?? "desk_all");
-              const nextWbId =
-                p.activeWhiteboardId && aliveBoards.some((b) => b.id === p.activeWhiteboardId)
-                  ? p.activeWhiteboardId
-                  : (aliveBoards[0]?.id ?? null);
-              const nextDeskTab = aliveDeskTabs.find((t) => t.id === nextDeskTabId);
-              const deskTabWasRemoved = nextDeskTabId !== p.activeDeskTabId;
-              const nextClusterFilter = deskTabWasRemoved ? (nextDeskTab?.clusterId ?? "all")
-                : p.clusterFilter === "all" || aliveClusters.some((c) => c.id === p.clusterFilter) ? p.clusterFilter : "all";
-              if (
-                nextKey === p.nextKeyNum &&
-                nextWorkspaceId === p.activeWorkspaceId && nextClusterFilter === p.clusterFilter &&
-                nextBoardTabId === p.activeBoardTabId &&
-                nextDeskTabId === p.activeDeskTabId &&
-                nextWbId === p.activeWhiteboardId
-              ) {
-                return p;
-              }
-              return {
-                ...p,
-                nextKeyNum: nextKey,
-                activeWorkspaceId: nextWorkspaceId,
-                clusterFilter: nextClusterFilter,
-                activeBoardTabId: nextBoardTabId,
-                activeDeskTabId: nextDeskTabId,
-                activeWhiteboardId: nextWbId
-              };
-            });
-
-            // Check if user edited locally while fetch was in flight (BUG-11 fix)
+            // Check if user edited locally while fetch was in flight
             if (syncStateRef.current.localSeq !== capturedSeq) {
-              const latestLocal = snapshotRef.current;
+              const latestLocalPayload: TesseraSnapshot = {
+                ...snapshotRef.current,
+                activeFocus: activeFocusRef.current,
+                activeFocusUpdatedAt: activeFocusUpdatedAtRef.current || undefined
+              };
               const reMerged = res.remoteSnapshot
-                ? mergeSnapshots3Way(syncStateRef.current.baseSnapshot, latestLocal, res.remoteSnapshot, policy)
-                : { merged: latestLocal, conflicts: [] };
-              setRawSnapshot(reMerged.merged);
-              setSyncState((s) => ({
-                ...s,
-                lastSyncedSeq: capturedSeq,
-                lastSyncedFileId: res.remoteFileId,
-                lastSyncedRevId: res.remoteRevId,
-                baseSnapshot: res.remoteSnapshot ?? res.merged
-              }));
-              pendingResyncRef.current = true;
+                ? mergeSnapshots3Way(capturedBase, latestLocalPayload, res.remoteSnapshot, policy)
+                : { merged: latestLocalPayload, conflicts: [] as SyncConflict[] };
+              reconcilePrefsFromMerged(reMerged.merged);
+              applyFocusAndMergedSnapshot(reMerged.merged);
+              if (reMerged.conflicts.length > 0) {
+                const conflictSyncState: PersistedSyncState = {
+                  ...syncStateRef.current,
+                  lastSyncedFileId: res.remoteFileId ?? syncStateRef.current.lastSyncedFileId,
+                  lastSyncedRevId: res.remoteRevId ?? syncStateRef.current.lastSyncedRevId,
+                  baseSnapshot: buildConflictBaseSnapshot(capturedBase, res.remoteSnapshot, reMerged.conflicts)
+                };
+                syncStateRef.current = conflictSyncState;
+                setSyncState(conflictSyncState);
+                setSyncOpen(false);
+                setPendingConflicts(reMerged.conflicts);
+                pendingResyncRef.current = false;
+              } else {
+                const nextSyncState: PersistedSyncState = {
+                  ...syncStateRef.current,
+                  lastSyncedSeq: capturedSeq,
+                  lastSyncedFileId: res.remoteFileId,
+                  lastSyncedRevId: res.remoteRevId,
+                  baseSnapshot: res.remoteSnapshot ?? reMerged.merged
+                };
+                syncStateRef.current = nextSyncState;
+                setSyncState(nextSyncState);
+                pendingResyncRef.current = true;
+              }
               resolved = true;
               break;
             }
 
-            let mergedSnapshot = res.merged;
-            let finalizedLocallyDeletedFocus = false;
-            if ((res.merged.activeFocusUpdatedAt ?? 0) > activeFocusUpdatedAtRef.current) {
-              activeFocusUpdatedAtRef.current = res.merged.activeFocusUpdatedAt ?? 0;
-              saveActiveFocusUpdatedAt(activeFocusUpdatedAtRef.current);
-              const rawRemoteFocus = res.merged.activeFocus ?? null;
-              const remoteItemAlive = rawRemoteFocus ? res.merged.items.some((i) => i.id === rawRemoteFocus.itemId && !i.deletedAt) : false;
-              const normalizedFocus = (remoteItemAlive ? rawRemoteFocus : null)?.running
-                ? tickActiveFocus(rawRemoteFocus!, Date.now()).next : (remoteItemAlive ? rawRemoteFocus : null);
-              lastSeenFocusSigRef.current = normalizedFocus
-                ? `${normalizedFocus.itemId}:${normalizedFocus.running}:${normalizedFocus.plannedSec}:${normalizedFocus.interruptions.length}` : "none";
-              setActiveFocus(normalizedFocus);
-              const localFocus = activeFocusRef.current;
-              const deletedLocalFocusItem = localFocus
-                ? res.merged.items.find((item) => item.id === localFocus.itemId && Boolean(item.deletedAt)) : null;
-              if (localFocus && deletedLocalFocusItem && localFocus.itemId !== normalizedFocus?.itemId) {
-                const now = Date.now();
-                const elapsedSec = Math.floor(computeActiveElapsedMs(localFocus, now) / 1000);
-                if (elapsedSec >= 15) {
-                  const session = finalizeFocusSession(localFocus, deletedLocalFocusItem, false, now);
-                  mergedSnapshot = { ...res.merged, updatedAt: now, sessions: [session, ...res.merged.sessions],
-                    items: res.merged.items.map((item) => item.id === deletedLocalFocusItem.id
-                      ? { ...item, loggedMin: item.loggedMin + session.actualMinutes, updatedAt: now } : item) };
-                  finalizedLocallyDeletedFocus = true;
-                }
-              }
-            }
-
-            if (!isSnapshotEquivalent(snapshotRef.current, mergedSnapshot)) {
-              if (finalizedLocallyDeletedFocus) setSnapshot(mergedSnapshot);
-              else setRawSnapshot(mergedSnapshot);
-            }
-            setSyncState((s) => ({
-              ...s,
+            reconcilePrefsFromMerged(res.merged);
+            applyFocusAndMergedSnapshot(res.merged);
+            const syncedState: PersistedSyncState = {
+              ...syncStateRef.current,
               lastSyncedSeq: capturedSeq,
               lastSyncedFileId: res.remoteFileId,
               lastSyncedRevId: res.remoteRevId,
               baseSnapshot: res.remoteSnapshot ?? res.merged
-            }));
+            };
+            syncStateRef.current = syncedState;
+            setSyncState(syncedState);
             const summaryParts: string[] = [];
             if (res.stats.cloudToLocal > 0) summaryParts.push(`${res.stats.cloudToLocal} ↓ cloud`);
             if (res.stats.localToCloud > 0) summaryParts.push(`${res.stats.localToCloud} ↑ local`);

@@ -6,14 +6,19 @@ import {
   clearLocalOAuthConfig,
   computeFocusEndsAtEpochMs,
   dismissAndroidFocusAlarm,
+  dismissDesktopFocusAlarm,
   exportBackupFile,
+  getAndroidOsFontScale,
   isAndroidNative,
   isDesktopNative,
+  onAndroidAlarmDismissed,
   onAndroidFocusCompleted,
   openExternalUrl,
+  previewAndroidFocusAlarm,
   saveLocalOAuthConfig,
   syncAndroidFocusNotification,
-  syncDesktopFocusNotification
+  syncDesktopFocusNotification,
+  triggerHaptic
 } from "../src/services/storage.ts";
 
 function makeFocus(overrides: Partial<ActiveFocusState> = {}): ActiveFocusState {
@@ -61,8 +66,8 @@ test("computeFocusEndsAtEpochMs handles countdown, paused, and overtime states",
 
 test("Android Capacitor bridge routes notifications, OAuth config, backup export, and alarm dismiss", async () => {
   const calls: Array<{ method: string; args?: unknown }> = [];
-  let listenerCb: ((data: { title?: string }) => void) | null = null;
-  let removed = false;
+  const listeners = new Map<string, (data: { title?: string }) => void>();
+  let removedCount = 0;
 
   (globalThis as Record<string, unknown>).window = {
     Capacitor: {
@@ -86,6 +91,9 @@ test("Android Capacitor bridge routes notifications, OAuth config, backup export
           dismissFocusAlarm: async () => {
             calls.push({ method: "dismissFocusAlarm" });
           },
+          previewFocusAlarm: async (opts: { volume: number }) => {
+            calls.push({ method: "previewFocusAlarm", args: opts });
+          },
           hasNotificationPermission: async () => ({ granted: false }),
           saveBackupFile: async (opts: { filename: string; content: string }) => {
             calls.push({ method: "saveBackupFile", args: opts });
@@ -94,11 +102,11 @@ test("Android Capacitor bridge routes notifications, OAuth config, backup export
           openExternalUrl: async (opts: { url: string }) => {
             calls.push({ method: "openExternalUrl", args: opts });
           },
-          addListener: (_event: string, cb: (data: { title?: string }) => void) => {
-            listenerCb = cb;
+          addListener: (event: string, cb: (data: { title?: string }) => void) => {
+            listeners.set(event, cb);
             return {
               remove: async () => {
-                removed = true;
+                removedCount += 1;
               }
             };
           }
@@ -117,9 +125,10 @@ test("Android Capacitor bridge routes notifications, OAuth config, backup export
     const cleared = await clearLocalOAuthConfig();
     assert.equal(cleared.configured, false);
 
-    syncAndroidFocusNotification(makeFocus(), "Write Tests", 45);
-    syncAndroidFocusNotification(null);
+    await syncAndroidFocusNotification(makeFocus(), "Write Tests", 45, 70);
+    await syncAndroidFocusNotification(null);
     dismissAndroidFocusAlarm();
+    assert.equal(await previewAndroidFocusAlarm(120), true);
 
     assert.equal(await checkAndroidNotificationPermission(), false);
     const loc = await exportBackupFile("backup.json", "{}");
@@ -128,15 +137,22 @@ test("Android Capacitor bridge routes notifications, OAuth config, backup export
     await openExternalUrl("https://www.google.com/device");
 
     let completedTitle: string | undefined;
+    let dismissedFired = false;
     const unsub = onAndroidFocusCompleted((t) => {
       completedTitle = t;
     });
+    const unsubDismiss = onAndroidAlarmDismissed(() => {
+      dismissedFired = true;
+    });
     await new Promise((r) => setTimeout(r, 0));
-    listenerCb?.({ title: "Deep Work" });
+    listeners.get("focusCompleted")?.({ title: "Deep Work" });
+    listeners.get("alarmDismissed")?.({});
     assert.equal(completedTitle, "Deep Work");
+    assert.equal(dismissedFired, true);
     unsub();
+    unsubDismiss();
     await new Promise((r) => setTimeout(r, 0));
-    assert.equal(removed, true);
+    assert.equal(removedCount, 2);
 
     const methods = calls.map((c) => c.method);
     assert.deepEqual(methods, [
@@ -145,9 +161,12 @@ test("Android Capacitor bridge routes notifications, OAuth config, backup export
       "updateFocusNotification",
       "clearFocusNotification",
       "dismissFocusAlarm",
+      "previewFocusAlarm",
       "saveBackupFile",
       "openExternalUrl"
     ]);
+    assert.equal((calls[2]?.args as { alarmVolume?: number })?.alarmVolume, 70);
+    assert.equal((calls[5]?.args as { volume?: number })?.volume, 100);
   } finally {
     resetGlobals();
   }
@@ -185,8 +204,9 @@ test("Desktop Tauri bridge routes OAuth config, backup export, focus alarm, and 
     const cleared = await clearLocalOAuthConfig();
     assert.equal(cleared.configured, false);
 
-    syncDesktopFocusNotification(null, "Task");
-    syncDesktopFocusNotification(makeFocus({ running: true, isOvertime: false, plannedSec: 600, accumulatedActiveMs: 0, lastResumedAt: Date.now() }), "Task");
+    syncDesktopFocusNotification(null, "Task", 30);
+    syncDesktopFocusNotification(makeFocus({ running: true, isOvertime: false, plannedSec: 600, accumulatedActiveMs: 0, lastResumedAt: Date.now() }), "Task", 45);
+    dismissDesktopFocusAlarm();
 
     const loc = await exportBackupFile("tessera-flow-backup.json", "{}");
     assert.equal(loc, "/home/user/Downloads/tessera-flow-backup.json");
@@ -200,12 +220,46 @@ test("Desktop Tauri bridge routes OAuth config, backup export, focus alarm, and 
         "oauth_clear_config",
         "sync_desktop_focus_alarm",
         "sync_desktop_focus_alarm",
+        "dismiss_desktop_focus_alarm",
         "save_backup_file",
         "open_external_url"
       ]
     );
     assert.equal(invokes[2]?.args?.running, false);
     assert.equal(invokes[3]?.args?.running, true);
+    assert.equal(invokes[3]?.args?.alarmDurationSec, 45);
+  } finally {
+    resetGlobals();
+  }
+});
+
+test("Android fontScale clamping and haptic feedback bridge", async () => {
+  const hapticStyles: string[] = [];
+  let reportedScale = 1.6;
+  (globalThis as Record<string, unknown>).window = {
+    Capacitor: {
+      isNativePlatform: () => true,
+      Plugins: {
+        TesseraNative: {
+          getFontScale: async () => ({ fontScale: reportedScale }),
+          hapticFeedback: async ({ style }: { style: string }) => {
+            hapticStyles.push(style);
+          }
+        }
+      }
+    }
+  };
+  try {
+    assert.equal(await getAndroidOsFontScale(), 1.35);
+    reportedScale = 0.6;
+    assert.equal(await getAndroidOsFontScale(), 0.85);
+    reportedScale = 1.15;
+    assert.equal(await getAndroidOsFontScale(), 1.15);
+
+    triggerHaptic("tick");
+    triggerHaptic("confirm");
+    triggerHaptic("warning");
+    assert.deepEqual(hapticStyles, ["tick", "confirm", "warning"]);
   } finally {
     resetGlobals();
   }

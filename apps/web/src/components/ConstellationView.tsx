@@ -51,10 +51,26 @@ export function ConstellationView({ items, tethers, theme, onSelectItem }: Const
     const liveTethers = tethers.filter((t) => !t.deletedAt);
 
     let dragged: (typeof nodes)[number] | null = null;
+    let dragPointerId: number | null = null;
+    let dragStartX = 0;
+    let dragStartY = 0;
     let moved = false;
     let rafId = 0;
     let running = false;
     let frames = 0;
+
+    const clampCoord = (val: number, maxSize: number) => {
+      const pad = Math.min(48, Math.max(16, maxSize * 0.15));
+      return Math.max(pad, Math.min(Math.max(pad, maxSize - pad), val));
+    };
+
+    const clampNodesToBounds = () => {
+      for (const n of nodes) {
+        n.x = clampCoord(n.x, w);
+        n.y = clampCoord(n.y, h);
+      }
+    };
+    clampNodesToBounds();
 
     const drawFrame = () => {
       const ctx = canvas.getContext("2d");
@@ -109,7 +125,7 @@ export function ConstellationView({ items, tethers, theme, onSelectItem }: Const
         ctx.arc(n.x, n.y, 9, 0, Math.PI * 2);
         ctx.fillStyle = col;
         ctx.fill();
-        ctx.fillStyle = theme === "warm" ? "#28342c" : "#f1f5f9";
+        ctx.fillStyle = theme === "warm" ? "#0f172a" : "#f1f5f9";
         const labelSize = window.matchMedia("(max-width: 640px)").matches ? 14 : 12;
         ctx.font = `500 ${labelSize}px "Nunito Sans", sans-serif`;
         ctx.textAlign = "center";
@@ -158,8 +174,8 @@ export function ConstellationView({ items, tethers, theme, onSelectItem }: Const
         if (n !== dragged) {
           n.vx *= 0.84;
           n.vy *= 0.84;
-          n.x = Math.max(48, Math.min(w - 48, n.x + n.vx));
-          n.y = Math.max(48, Math.min(h - 48, n.y + n.vy));
+          n.x = clampCoord(n.x + n.vx, w);
+          n.y = clampCoord(n.y + n.vy, h);
           maxSpeed = Math.max(maxSpeed, Math.hypot(n.vx, n.vy));
         }
       });
@@ -185,35 +201,50 @@ export function ConstellationView({ items, tethers, theme, onSelectItem }: Const
     };
 
     const onDown = (e: PointerEvent) => {
+      if ((e.pointerType === "mouse" && e.button !== 0) || dragged) return;
       const r = canvas.getBoundingClientRect();
       const x = e.clientX - r.left;
       const y = e.clientY - r.top;
-      dragged = nodes.find((n) => Math.hypot(n.x - x, n.y - y) <= 20) ?? null;
+      const hit = nodes.find((n) => Math.hypot(n.x - x, n.y - y) <= 20) ?? null;
+      if (!hit) return;
+      dragged = hit;
+      dragPointerId = e.pointerId;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
       moved = false;
-      if (dragged) wakeSimulation();
     };
     const onMove = (e: PointerEvent) => {
-      if (!dragged) return;
+      if (!dragged || e.pointerId !== dragPointerId) return;
+      if (!moved && Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) <= 5) return;
       const r = canvas.getBoundingClientRect();
-      dragged.x = Math.max(48, Math.min(w - 48, e.clientX - r.left));
-      dragged.y = Math.max(48, Math.min(h - 48, e.clientY - r.top));
+      dragged.x = clampCoord(e.clientX - r.left, w);
+      dragged.y = clampCoord(e.clientY - r.top, h);
       dragged.vx = 0;
       dragged.vy = 0;
       moved = true;
       wakeSimulation();
     };
-    const onUp = () => {
-      if (dragged && !moved) onSelectRef.current(dragged.item.id);
+    const onUp = (e: PointerEvent) => {
+      if (!dragged || e.pointerId !== dragPointerId) return;
+      const targetId = dragged.item.id;
+      const wasClick = !moved;
       dragged = null;
+      dragPointerId = null;
+      moved = false;
+      if (wasClick) onSelectRef.current(targetId);
     };
-    const onCancel = () => {
+    const onCancel = (e: PointerEvent) => {
+      if (e.pointerId !== dragPointerId) return;
       dragged = null;
+      dragPointerId = null;
       moved = false;
     };
 
     const observer = new ResizeObserver(() => {
       syncCanvasSize();
+      clampNodesToBounds();
       drawFrame();
+      wakeSimulation();
     });
     observer.observe(container);
 

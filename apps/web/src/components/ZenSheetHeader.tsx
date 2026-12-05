@@ -1,10 +1,14 @@
 import type { TesseraItem, Workspace } from "@tessera/core";
 import { Copy, Pin, Save, Trash2, X } from "lucide-react";
+import { AutoStartTogglePill } from "./AutoStartTogglePill";
 
 interface ZenSheetHeaderProps {
   draft: TesseraItem;
   workspaces: Workspace[];
   isNewDraft: boolean;
+  autoStartOnCreate: boolean;
+  hasActiveFocus: boolean;
+  onToggleAutoStartOnCreate: () => void;
   dirty: boolean;
   pinned: boolean;
   setPinned: (update: (value: boolean) => boolean) => void;
@@ -15,7 +19,22 @@ interface ZenSheetHeaderProps {
   onDelete: (id: string) => void;
 }
 
-export function ZenSheetHeader({ draft, workspaces, isNewDraft, dirty, pinned, setPinned, patchDraft, commitSave, onClose, onDuplicate, onDelete }: ZenSheetHeaderProps) {
+export function ZenSheetHeader({
+  draft,
+  workspaces,
+  isNewDraft,
+  autoStartOnCreate,
+  hasActiveFocus,
+  onToggleAutoStartOnCreate,
+  dirty,
+  pinned,
+  setPinned,
+  patchDraft,
+  commitSave,
+  onClose,
+  onDuplicate,
+  onDelete
+}: ZenSheetHeaderProps) {
   return (
     <>
       {/* Clean 2-Row Non-Overlapping Header (Right-click to Pin) */}
@@ -68,13 +87,22 @@ export function ZenSheetHeader({ draft, workspaces, isNewDraft, dirty, pinned, s
           <button
             type="button"
             className="primary-btn"
-            style={{ padding: "5px 12px", fontSize: 12 }}
+            style={{ padding: "5px 12px", fontSize: "var(--text-meta)" }}
             onClick={() => commitSave(!pinned)}
             title="Save (Ctrl/Cmd + S)"
           >
             <Save size={13} />
             <span>{isNewDraft ? (pinned ? "Create & Keep" : "Create & Save") : pinned ? "Save" : "Save & Close"}</span>
           </button>
+
+          {isNewDraft && (
+            <AutoStartTogglePill
+              checked={autoStartOnCreate}
+              hasActiveFocus={hasActiveFocus}
+              onToggle={onToggleAutoStartOnCreate}
+              className="zen-autostart-btn"
+            />
+          )}
 
           {!isNewDraft && (
             <div style={{ display: "flex", gap: 5, alignItems: "center" }}>

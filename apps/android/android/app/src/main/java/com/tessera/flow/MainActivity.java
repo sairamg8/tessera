@@ -6,13 +6,18 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.WebView;
+
+import java.util.Locale;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
@@ -25,20 +30,39 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
-    private static final int WARM_BG = Color.parseColor("#FAF6EE");
+    private static final int WARM_BG = Color.parseColor("#F6F8FC");
     private static final int OBSIDIAN_BG = Color.parseColor("#0A0D14");
     static final String PREFS_NAME = "tessera_oauth_prefs";
     static final String KEY_IS_DARK = "ui_theme_is_dark";
     private static volatile boolean suppressNextBubbleOnStop = false;
+    private long suppressVolumeKeyUpUntilMs = 0L;
 
     public static void suppressNextBubbleOnStop() {
         suppressNextBubbleOnStop = true;
+    }
+
+    public static float clampFontScale(float fontScale) {
+        return TesseraNativePlugin.clampFontScale(fontScale);
+    }
+
+    private void syncWebViewTypographyScale() {
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) return;
+        // Lock WebView textZoom so Android 14+ non-linear sp scaling never multiplies CSS rem/px twice.
+        webView.getSettings().setTextZoom(100);
+        float clamped = TesseraNativePlugin.clampFontScale(getResources().getConfiguration().fontScale);
+        String scaleStr = String.format(Locale.US, "%.3f", clamped);
+        webView.post(() -> webView.evaluateJavascript(
+            "(function(){ if (document && document.documentElement) { document.documentElement.style.setProperty('--os-font-scale', '" + scaleStr + "'); } })()",
+            null
+        ));
     }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(TesseraNativePlugin.class);
         super.onCreate(savedInstanceState);
+        syncWebViewTypographyScale();
 
         Window window = getWindow();
         WindowCompat.setDecorFitsSystemWindows(window, false);
@@ -69,9 +93,18 @@ public class MainActivity extends BridgeActivity {
                 Insets bars = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars()
                         | WindowInsetsCompat.Type.displayCutout()
+                        | WindowInsetsCompat.Type.ime()
                 );
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                return windowInsets;
+                return new WindowInsetsCompat.Builder(windowInsets)
+                    .setInsets(
+                        WindowInsetsCompat.Type.systemBars()
+                            | WindowInsetsCompat.Type.displayCutout()
+                            | WindowInsetsCompat.Type.ime(),
+                        Insets.NONE
+                    )
+                    .setVisible(WindowInsetsCompat.Type.ime(), false)
+                    .build();
             });
             ViewCompat.requestApplyInsets(content);
         }
@@ -111,29 +144,71 @@ public class MainActivity extends BridgeActivity {
         handleNotificationLaunchIntent(intent);
     }
 
-    private void handleNotificationLaunchIntent(Intent intent) {
-        if (intent != null && intent.getBooleanExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION, false)) {
-            if (TesseraFocusService.isAlarmRinging()) {
-                Intent dismiss = new Intent(this, TesseraFocusService.class);
-                dismiss.setAction(TesseraFocusService.ACTION_DISMISS_ALARM);
-                try {
-                    startService(dismiss);
-                } catch (Exception ignored) {
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event != null) {
+            int keyCode = event.getKeyCode();
+            boolean isVolumeKey = keyCode == KeyEvent.KEYCODE_VOLUME_UP
+                || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+                || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE;
+            if (isVolumeKey) {
+                if (TesseraFocusService.isAlarmRinging()) {
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                        suppressVolumeKeyUpUntilMs = SystemClock.elapsedRealtime() + 800L;
+                        silenceRingingAlarm();
+                    }
+                    return true;
+                }
+                if (event.getAction() == KeyEvent.ACTION_UP
+                    && SystemClock.elapsedRealtime() <= suppressVolumeKeyUpUntilMs) {
+                    return true;
                 }
             }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    private void silenceRingingAlarm() {
+        Intent dismiss = new Intent(this, TesseraFocusService.class);
+        dismiss.setAction(TesseraFocusService.ACTION_DISMISS_ALARM);
+        try {
+            startService(dismiss);
+        } catch (Exception ignored) {
+        }
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView != null) {
+            webView.post(() -> webView.evaluateJavascript(
+                "(function(){ if (typeof window.__tesseraSilenceAlarm === 'function') window.__tesseraSilenceAlarm(); })()",
+                null
+            ));
+        }
+    }
+
+    private void handleNotificationLaunchIntent(Intent intent) {
+        if (intent != null && intent.getBooleanExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION, false)) {
+            silenceRingingAlarm();
         }
     }
 
     @Override
     public void onStart() {
         super.onStart();
+        syncWebViewTypographyScale();
         suppressNextBubbleOnStop = false;
-        Intent hide = new Intent(this, TesseraFocusService.class);
-        hide.setAction(TesseraFocusService.ACTION_HIDE_BUBBLE);
-        try {
-            startService(hide);
-        } catch (Exception ignored) {
+        if (TesseraFocusService.isTimerActive()) {
+            Intent hide = new Intent(this, TesseraFocusService.class);
+            hide.setAction(TesseraFocusService.ACTION_HIDE_BUBBLE);
+            try {
+                startService(hide);
+            } catch (Exception ignored) {
+            }
         }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        syncWebViewTypographyScale();
     }
 
     @Override

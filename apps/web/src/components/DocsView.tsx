@@ -4,8 +4,8 @@ export function DocsView() {
       <div className="view-shell" style={{ maxWidth: 1080 }}>
         <div className="pagination-bar" style={{ padding: "16px 20px" }}>
           <div>
-            <h2 className="view-title" style={{ fontSize: 20 }}>Tessera Flow — Architecture, Workflows &amp; Feature Map</h2>
-            <span style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
+            <h2 className="view-title" style={{ fontSize: "var(--text-headline)" }}>Tessera Flow — Architecture, Workflows &amp; Feature Map</h2>
+            <span style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
               Single-store workspace across Web (TypeScript + React), Desktop (Phase 2 Tauri v2), and Android (Phase 3 Kotlin)
             </span>
           </div>

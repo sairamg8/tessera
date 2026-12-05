@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildImportedSnapshot,
   buildResetSnapshot,
   canonicalItemContent,
   createActiveFocus,
@@ -296,6 +297,51 @@ test("canonicalItemContent detects same-length middle attachment dataUrl changes
     attachments: [{ id: "att1", name: "a.png", size: 100, type: "image/png", dataUrl: `${prefix}2222${suffix}` }]
   };
   assert.notEqual(canonicalItemContent(a), canonicalItemContent(b));
+});
+
+test("default createInitialSnapshot uses historical epoch timestamps so fresh installs never clobber older cloud edits", () => {
+  const freshInstall = createInitialSnapshot();
+  const priorCloudEditTs = new Date(2026, 0, 15, 12, 0, 0).getTime();
+  assert.ok(freshInstall.updatedAt < priorCloudEditTs);
+  assert.ok(freshInstall.items.every((it) => it.updatedAt < priorCloudEditTs));
+  assert.ok(freshInstall.whiteboards.every((wb) => wb.updatedAt < priorCloudEditTs));
+});
+
+test("buildImportedSnapshot stamps older backup entities with now so cloud sync does not overwrite restored backup", () => {
+  const oldBackup = createInitialSnapshot(1_000);
+  oldBackup.items[0] = { ...oldBackup.items[0]!, title: "Restored Backup Title", updatedAt: 1_000 };
+  const newerCloud = createInitialSnapshot(5_000);
+  newerCloud.items[0] = { ...newerCloud.items[0]!, title: "Newer Cloud Title", updatedAt: 5_000 };
+  newerCloud.items.push({ ...newerCloud.items[0]!, id: "cloud-extra", key: "TES-99", title: "Extra Cloud", updatedAt: 5_000 });
+
+  const imported = buildImportedSnapshot(oldBackup, newerCloud, newerCloud, 10_000);
+  const merged = mergeSnapshots3Way(null, imported, newerCloud, "auto");
+  const restored = merged.merged.items.find((i) => i.id === oldBackup.items[0]!.id);
+  const extra = merged.merged.items.find((i) => i.id === "cloud-extra");
+  assert.equal(restored?.title, "Restored Backup Title");
+  assert.ok(extra?.deletedAt);
+});
+
+test("mergeItems3Way respects prompt and copy policies on delete-vs-edit collisions and fast-forwards uncontested deletes", () => {
+  const base = createInitialSnapshot(1_000).items[0]!;
+  const localEdited = { ...base, title: "Edited Locally", updatedAt: 2_000 };
+  const remoteDeleted = { ...base, deletedAt: 3_000, updatedAt: 3_000 };
+
+  const promptRes = mergeItems3Way([base], [localEdited], [remoteDeleted], "prompt");
+  assert.equal(promptRes.conflicts.length, 1);
+  assert.equal(promptRes.items[0]?.title, "Edited Locally");
+  assert.equal(promptRes.items[0]?.deletedAt, undefined);
+
+  const copyRes = mergeItems3Way([base], [localEdited], [remoteDeleted], "copy");
+  assert.equal(copyRes.conflicts.length, 0);
+  assert.equal(copyRes.items.length, 2);
+  assert.ok(copyRes.items.some((i) => i.id === base.id && Boolean(i.deletedAt)));
+  assert.ok(copyRes.items.some((i) => i.title.includes("(Conflict Copy)") && !i.deletedAt));
+
+  // Uncontested deletion fast-forwards cleanly without raising conflict
+  const fastForwardRes = mergeItems3Way([base], [base], [remoteDeleted], "prompt");
+  assert.equal(fastForwardRes.conflicts.length, 0);
+  assert.equal(fastForwardRes.items[0]?.deletedAt, 3_000);
 });
 
 test("formatTimeAgo returns 'just now' for 0s and future timestamps", () => {

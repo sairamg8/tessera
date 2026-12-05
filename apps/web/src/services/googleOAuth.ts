@@ -1,10 +1,5 @@
-import {
-  DeviceCodePrompt,
-  LocalOAuthStatus,
-  OAuthTokenResult,
-  getCapacitorNativePlugin,
-  getTauriInvoke
-} from "./nativeBridge";
+import type { DeviceCodePrompt, LocalOAuthStatus, OAuthTokenResult } from "./nativeBridge.ts";
+import { getCapacitorNativePlugin, getTauriInvoke } from "./nativeBridge.ts";
 
 export interface PendingDeviceAuth {
   deviceCode: string;
@@ -100,38 +95,62 @@ export async function fetchLocalOAuthStatus(): Promise<LocalOAuthStatus> {
   }
 }
 
-let inFlightRefresh: Promise<OAuthTokenResult | null> | null = null;
+export interface OAuthRefreshOutcome {
+  token: OAuthTokenResult | null;
+  revoked: boolean;
+}
 
-export function refreshLocalOAuthToken(): Promise<OAuthTokenResult | null> {
+export function isTerminalOAuthRefreshError(message: string): boolean {
+  const lower = message.toLowerCase();
+  return lower.includes("invalid_grant") || lower.includes("not signed in to google drive");
+}
+
+let inFlightRefresh: Promise<OAuthRefreshOutcome> | null = null;
+
+export function refreshLocalOAuthTokenWithStatus(): Promise<OAuthRefreshOutcome> {
   if (inFlightRefresh) return inFlightRefresh;
-  inFlightRefresh = (async () => {
+  inFlightRefresh = (async (): Promise<OAuthRefreshOutcome> => {
     const invoke = getTauriInvoke();
     if (invoke) {
       try {
-        return await invoke<OAuthTokenResult>("oauth_google_token");
-      } catch {
-        return null;
+        return { token: await invoke<OAuthTokenResult>("oauth_google_token"), revoked: false };
+      } catch (err) {
+        return { token: null, revoked: isTerminalOAuthRefreshError(String(err)) };
       }
     }
     const capPlugin = getCapacitorNativePlugin();
     if (capPlugin) {
       try {
-        return await capPlugin.oauthGoogleToken();
-      } catch {
-        return null;
+        return { token: await capPlugin.oauthGoogleToken(), revoked: false };
+      } catch (err) {
+        return { token: null, revoked: isTerminalOAuthRefreshError(String(err)) };
       }
     }
     try {
       const res = await fetch("/api/oauth/google/token", { method: "POST" });
-      if (!res.ok) return null;
-      return (await res.json()) as OAuthTokenResult;
+      if (!res.ok) {
+        let errMsg = `HTTP ${res.status}`;
+        try {
+          const payload = (await res.json()) as { error?: string };
+          if (payload?.error) errMsg = payload.error;
+        } catch {
+          // Ignore non-JSON error body
+        }
+        return { token: null, revoked: res.status === 401 || isTerminalOAuthRefreshError(errMsg) };
+      }
+      return { token: (await res.json()) as OAuthTokenResult, revoked: false };
     } catch {
-      return null;
+      return { token: null, revoked: false };
     }
   })().finally(() => {
     inFlightRefresh = null;
   });
   return inFlightRefresh;
+}
+
+export async function refreshLocalOAuthToken(): Promise<OAuthTokenResult | null> {
+  const res = await refreshLocalOAuthTokenWithStatus();
+  return res.token;
 }
 
 export async function disconnectLocalOAuth(): Promise<void> {

@@ -11,16 +11,16 @@ export type AppStageProps = Parameters<typeof TablePanel>[0]
   & Parameters<typeof DeskPanel>[0]
   & Parameters<typeof AppAuxPanels>[0]
   & Parameters<typeof SettingsPanel>[0]
-  & Parameters<typeof ZenEditorPanel>[0]
+  & Omit<Parameters<typeof ZenEditorPanel>[0], "autoStartNewTasks" | "hasActiveFocus">
   & Parameters<typeof FocusBar>[0];
 
 export function AppStage(props: AppStageProps) {
   const {
-    prefs, setPrefs, snapshot, filteredItems, workspaceClusters, boardTabs, activeFocus,
+    prefs, setPrefs, snapshot, filteredItems, overdueItems, workspaceClusters, boardTabs, activeFocus,
     androidUi, focusSheetOpen, setFocusSheetOpen,
     askDialog, commitNewItem, showToast, openNewDraftInZen, applyItemUpdateWithWip,
-    openItemInZen, handleStartFocus, setSnapshot, workspaceItems, deskTabs, zenTarget,
-    handleCreateTether, handleEditTether, workspaceSessions,
+    openItemInZen, handleStartFocus, handleRollOverOverdue, setSnapshot, workspaceItems, deskTabs, zenTarget,
+    handleCreateTether, handleEditTether, handleDeleteTether, workspaceSessions,
     setBoardWizardPreset, setBoardWizardOpen, toneSettings, driveMeta,
     isOnline, ambientPlaying, setAmbientPlaying, setSyncOpen, snapshotRef, syncStateRef,
     setSyncState, setPendingConflicts, activeFocusUpdatedAtRef, setActiveFocus,
@@ -28,7 +28,9 @@ export function AppStage(props: AppStageProps) {
     zenDirtyRef, activeFocusRef, setPreviewAttachment, handleSaveZenDraft,
     attemptCloseZen, duplicateDraftInZen, recoverDeletedDraft,
     activeFocusItem, handleHoldOrBlockFocus, handleCompleteFocus,
-    handleStopFocus, handleExtendFocus
+    handleStopFocus, handleExtendFocus,
+    activeBreak, breakPrompt, onStartBreak, onToggleBreak, onExtendBreak, onDismissBreak, onDismissBreakPrompt,
+    onStopAlarm, onOpenFocusComplete, onActiveAndroidColChange
   } = props;
   return (
       <main className="stage-main">
@@ -37,6 +39,7 @@ export function AppStage(props: AppStageProps) {
           setPrefs={setPrefs}
           snapshot={snapshot}
           filteredItems={filteredItems}
+          overdueItems={overdueItems}
           workspaceClusters={workspaceClusters}
           boardTabs={boardTabs}
           activeFocus={activeFocus}
@@ -47,6 +50,7 @@ export function AppStage(props: AppStageProps) {
           applyItemUpdateWithWip={applyItemUpdateWithWip}
           openItemInZen={openItemInZen}
           handleStartFocus={handleStartFocus}
+          handleRollOverOverdue={handleRollOverOverdue}
         />
 
         <BoardPanel
@@ -54,6 +58,7 @@ export function AppStage(props: AppStageProps) {
           setPrefs={setPrefs}
           snapshot={snapshot}
           filteredItems={filteredItems}
+          overdueItems={overdueItems}
           boardTabs={boardTabs}
           activeFocus={activeFocus}
           androidUi={androidUi}
@@ -63,6 +68,8 @@ export function AppStage(props: AppStageProps) {
           openItemInZen={openItemInZen}
           handleStartFocus={handleStartFocus}
           openNewDraftInZen={openNewDraftInZen}
+          handleRollOverOverdue={handleRollOverOverdue}
+          onActiveAndroidColChange={onActiveAndroidColChange}
         />
 
         <DeskPanel
@@ -71,6 +78,7 @@ export function AppStage(props: AppStageProps) {
           snapshot={snapshot}
           filteredItems={filteredItems}
           workspaceItems={workspaceItems}
+          overdueItems={overdueItems}
           workspaceClusters={workspaceClusters}
           deskTabs={deskTabs}
           activeFocus={activeFocus}
@@ -84,6 +92,7 @@ export function AppStage(props: AppStageProps) {
           handleCreateTether={handleCreateTether}
           handleEditTether={handleEditTether}
           handleStartFocus={handleStartFocus}
+          handleRollOverOverdue={handleRollOverOverdue}
         />
 
         <AppAuxPanels
@@ -129,6 +138,9 @@ export function AppStage(props: AppStageProps) {
           item={item}
           zenTarget={zenTarget}
           snapshot={snapshot}
+          mediaSettings={prefs.mediaSettings}
+          autoStartNewTasks={prefs.autoStartNewTasks !== false}
+          hasActiveFocus={Boolean(activeFocus)}
           saveSignal={saveSignal}
           zenDirtyRef={zenDirtyRef}
           activeFocusRef={activeFocusRef}
@@ -145,6 +157,8 @@ export function AppStage(props: AppStageProps) {
           attemptCloseZen={attemptCloseZen}
           openItemInZen={openItemInZen}
           handleCreateTether={handleCreateTether}
+          handleEditTether={handleEditTether}
+          handleDeleteTether={handleDeleteTether}
           askDialog={askDialog}
           showToast={showToast}
         />
@@ -153,10 +167,22 @@ export function AppStage(props: AppStageProps) {
           activeFocus={activeFocus}
           activeFocusItem={activeFocusItem}
           setActiveFocus={setActiveFocus}
+          onTogglePause={() => {
+            if (activeFocusItem) void handleStartFocus(activeFocusItem);
+          }}
           handleHoldOrBlockFocus={handleHoldOrBlockFocus}
           handleCompleteFocus={handleCompleteFocus}
           handleExtendFocus={handleExtendFocus}
           handleStopFocus={handleStopFocus}
+          activeBreak={activeBreak}
+          breakPrompt={breakPrompt}
+          onStartBreak={onStartBreak}
+          onToggleBreak={onToggleBreak}
+          onExtendBreak={onExtendBreak}
+          onDismissBreak={onDismissBreak}
+          onDismissBreakPrompt={onDismissBreakPrompt}
+          onStopAlarm={onStopAlarm}
+          onOpenFocusComplete={onOpenFocusComplete}
           androidUi={androidUi}
           focusSheetOpen={focusSheetOpen}
           setFocusSheetOpen={setFocusSheetOpen}

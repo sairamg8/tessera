@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { PersistedSyncState, SyncConflict, TesseraItem, TesseraSnapshot } from "@tessera/core";
 import { ConflictResolverModal } from "./Modals";
 import type { ItemDraftInput } from "../hooks/useItemCreation";
+import { upsertItemInBaseSnapshot } from "../hooks/driveConflictHelpers";
 
 interface ConflictOverlayProps {
   activeConflict: SyncConflict | null;
@@ -32,14 +33,7 @@ export function ConflictOverlay({
           }));
           setSyncState((s) => ({
             ...s,
-            baseSnapshot: s.baseSnapshot
-              ? {
-                  ...s.baseSnapshot,
-                  items: s.baseSnapshot.items.map((it) =>
-                    it.id === activeConflict.itemId ? activeConflict.remoteItem : it
-                  )
-                }
-              : s.baseSnapshot
+            baseSnapshot: upsertItemInBaseSnapshot(s.baseSnapshot, activeConflict.itemId, activeConflict.remoteItem)
           }));
           setPendingConflicts((q) => q.slice(1));
           showToast("Conflict resolved: Kept local device version");
@@ -55,12 +49,7 @@ export function ConflictOverlay({
           }));
           setSyncState((s) => ({
             ...s,
-            baseSnapshot: s.baseSnapshot
-              ? {
-                  ...s.baseSnapshot,
-                  items: s.baseSnapshot.items.map((it) => (it.id === conflict.itemId ? conflict.remoteItem : it))
-                }
-              : s.baseSnapshot
+            baseSnapshot: upsertItemInBaseSnapshot(s.baseSnapshot, conflict.itemId, conflict.remoteItem)
           }));
           setPendingConflicts((q) => q.slice(1));
           showToast("Conflict resolved: Applied cloud device version");
@@ -74,12 +63,7 @@ export function ConflictOverlay({
           }));
           setSyncState((s) => ({
             ...s,
-            baseSnapshot: s.baseSnapshot
-              ? {
-                  ...s.baseSnapshot,
-                  items: s.baseSnapshot.items.map((it) => (it.id === conflict.itemId ? conflict.remoteItem : it))
-                }
-              : s.baseSnapshot
+            baseSnapshot: upsertItemInBaseSnapshot(s.baseSnapshot, conflict.itemId, conflict.remoteItem)
           }));
           commitNewItem({
             title: `${conflict.remoteItem.title} (Cloud Copy)`,

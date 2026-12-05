@@ -23,13 +23,18 @@ interface AppShortcutDependencies {
   boardWizardOpen: boolean;
   hasConflicts: boolean;
   hasPreviewAttachment: boolean;
+  focusCompleteOpen?: boolean;
+  deviceAuthLocked?: boolean;
+  onDismissFocusComplete?: () => void;
 }
 
 export function useAppShortcuts({
   zenDirtyRef, zenTarget, setZenTarget, setSaveSignal, setCmdOpen, setSyncOpen,
   setTonesOpen, setBoardWizardOpen, setPendingConflicts, setPreviewAttachment,
   setPrefs, dialogConfig, closeDialog, askDialog, cmdOpen, syncOpen, tonesOpen,
-  boardWizardOpen, hasConflicts, hasPreviewAttachment
+  boardWizardOpen, hasConflicts, hasPreviewAttachment, focusCompleteOpen = false,
+  deviceAuthLocked = false,
+  onDismissFocusComplete
 }: AppShortcutDependencies) {
   const attemptCloseZen = useCallback(async (): Promise<boolean> => {
     if (zenDirtyRef.current) {
@@ -46,14 +51,16 @@ export function useAppShortcuts({
     return true;
   }, [askDialog, zenDirtyRef, zenTarget?.isNew]);
 
-  const anyModalOpen =
-    cmdOpen ||
+  const otherModalOpen =
     syncOpen ||
     tonesOpen ||
     boardWizardOpen ||
     hasConflicts ||
     hasPreviewAttachment ||
+    focusCompleteOpen ||
     Boolean(dialogConfig);
+
+  const anyModalOpen = cmdOpen || otherModalOpen;
 
   // Global keyboard shortcuts (isolated from open modals)
   useEffect(() => {
@@ -61,6 +68,7 @@ export function useAppShortcuts({
       if (
         (e.metaKey || e.ctrlKey) &&
         e.key.toLowerCase() === "k" &&
+        !otherModalOpen &&
         !(document.activeElement as HTMLElement | null)?.closest?.(".excalidraw")
       ) {
         e.preventDefault();
@@ -70,6 +78,9 @@ export function useAppShortcuts({
         setSaveSignal((s) => s + 1);
       } else if (
         e.key.toLowerCase() === "h" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
         !anyModalOpen &&
         !["INPUT", "TEXTAREA", "SELECT"].includes((document.activeElement as HTMLElement | null)?.tagName || "") &&
         !(document.activeElement as HTMLElement | null)?.isContentEditable &&
@@ -79,13 +90,20 @@ export function useAppShortcuts({
       } else if (e.key === "Escape") {
         if (dialogConfig) {
           closeDialog(null);
-        } else if (anyModalOpen) {
+        } else if (cmdOpen) {
           setCmdOpen(false);
-          setSyncOpen(false);
-          setTonesOpen(false);
+        } else if (boardWizardOpen) {
           setBoardWizardOpen(false);
-          setPendingConflicts([]);
+        } else if (focusCompleteOpen) {
+          onDismissFocusComplete?.();
+        } else if (hasPreviewAttachment) {
           setPreviewAttachment(null);
+        } else if (tonesOpen) {
+          setTonesOpen(false);
+        } else if (hasConflicts) {
+          setPendingConflicts([]);
+        } else if (syncOpen) {
+          if (!deviceAuthLocked) setSyncOpen(false);
         } else if (zenTarget) {
           void attemptCloseZen();
         }
@@ -93,7 +111,11 @@ export function useAppShortcuts({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [zenTarget, anyModalOpen, dialogConfig, closeDialog, attemptCloseZen]);
+  }, [
+    zenTarget, anyModalOpen, otherModalOpen, dialogConfig, closeDialog, attemptCloseZen,
+    cmdOpen, boardWizardOpen, focusCompleteOpen, hasPreviewAttachment, tonesOpen,
+    hasConflicts, syncOpen, deviceAuthLocked, onDismissFocusComplete
+  ]);
 
   return attemptCloseZen;
 }

@@ -164,6 +164,10 @@ export function WhiteboardView({
     lastObservedSceneRef.current = current;
     if (!previous || previous.id !== current.id || previous.json === current.json) return;
     if (lastLocalSceneRef.current === `${current.id}\u0000${current.json}`) return;
+    if (pendingPayloadRef.current?.boardId === current.id) {
+      flushPendingSave();
+      return;
+    }
     setSceneEpoch((epoch) => epoch + 1);
   }, [activeBoard?.id, activeBoard?.sceneJson]);
 
@@ -263,13 +267,6 @@ export function WhiteboardView({
       </div>
 
       <div className="wb-layout" style={{ flex: 1, minHeight: 0, position: "relative" }}>
-        {isMobile && mobileDrawerOpen && (
-          <div
-            className="wb-drawer-backdrop"
-            onClick={() => setMobileDrawerOpen(false)}
-            aria-hidden="true"
-          />
-        )}
         <WhiteboardSidebar
           workspaces={workspaces}
           activeBoards={activeBoards}
@@ -291,7 +288,7 @@ export function WhiteboardView({
         <div className="wb-main-area">
           {activeBoard ? (
             <Excalidraw
-              key={`${activeBoard.id}_${theme}_${sceneEpoch}`}
+              key={`${activeBoard.id}_${sceneEpoch}`}
               theme={theme === "warm" ? "light" : "dark"}
               initialData={initialData as never}
               onChange={(elements, appState, files) => {

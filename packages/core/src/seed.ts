@@ -5,22 +5,19 @@ import { createDefaultExcalidrawScene } from "./seedScene.ts";
 import { createSeedItems } from "./seedItems.ts";
 
 const DAY_MS = 86_400_000;
+const DEFAULT_SEED_EPOCH_MS = Date.UTC(2025, 0, 1, 8, 0, 0, 0);
 
 export function createInitialSnapshot(nowTs?: number): TesseraSnapshot {
-  // Deterministic anchor: when nowTs is omitted, snap to start of local day so fresh installs
-  // never generate newer `Date.now()` timestamps than real edits on synced devices.
-  const dSeed = nowTs !== undefined ? new Date(nowTs) : new Date();
-  const anchorTs =
-    nowTs !== undefined
-      ? nowTs
-      : new Date(dSeed.getFullYear(), dSeed.getMonth(), dSeed.getDate(), 8, 0, 0, 0).getTime();
+  // Deterministic historical epoch when nowTs is omitted so fresh installs never outrank
+  // real edits from synced devices, while keeping dueDate anchored to local today.
+  const anchorTs = nowTs !== undefined ? nowTs : DEFAULT_SEED_EPOCH_MS;
   const b = getTimeBounds(anchorTs);
   const tsThisWeek = b.startToday > b.startThisWeek ? b.startThisWeek + 10 * 3_600_000 : b.startThisWeek + 3_600_000;
   const tsLastWeek = b.startThisWeek - 3 * DAY_MS + 11 * 3_600_000;
   const tsThisMonth = Math.max(b.startThisMonth + 60_000, Math.min(anchorTs, b.startThisMonth + 3 * DAY_MS + 14 * 3_600_000));
   const tsEarlierYear = Math.max(b.startThisYear + 60_000, Math.min(anchorTs, b.startThisYear + 45 * DAY_MS + 9 * 3_600_000));
   const tsMidYear = Math.max(b.startThisYear + 60_000, Math.min(anchorTs, b.startThisYear + 140 * DAY_MS + 16 * 3_600_000));
-  const todayIso = toLocalIsoDate(anchorTs);
+  const todayIso = toLocalIsoDate(nowTs !== undefined ? nowTs : Date.now());
   const effectiveNow = anchorTs;
 
   const defaultExcalidrawScene = createDefaultExcalidrawScene(effectiveNow);

@@ -19,6 +19,8 @@ interface AndroidBackDependencies {
   setCmdOpen: (open: boolean) => void;
   focusSheetOpen: boolean;
   setFocusSheetOpen: (open: boolean) => void;
+  focusCompleteOpen?: boolean;
+  onDismissFocusComplete?: () => void;
   moreSheetOpen: boolean;
   setMoreSheetOpen: (open: boolean) => void;
   zenTarget: { item: TesseraItem; isNew: boolean } | null;
@@ -29,7 +31,8 @@ export function useAndroidBackHandler({
   dialogConfig, closeDialog, previewAttachment, setPreviewAttachment,
   pendingConflicts, setPendingConflicts, boardWizardOpen, setBoardWizardOpen,
   tonesOpen, setTonesOpen, syncOpen, setSyncOpen, cmdOpen, setCmdOpen,
-  focusSheetOpen, setFocusSheetOpen, moreSheetOpen, setMoreSheetOpen,
+  focusSheetOpen, setFocusSheetOpen, focusCompleteOpen = false, onDismissFocusComplete,
+  moreSheetOpen, setMoreSheetOpen,
   zenTarget, attemptCloseZen
 }: AndroidBackDependencies) {
   useEffect(() => {
@@ -39,28 +42,32 @@ export function useAndroidBackHandler({
         closeDialog(null);
         return true;
       }
-      if (previewAttachment) {
-        setPreviewAttachment(null);
-        return true;
-      }
-      if (pendingConflicts.length > 0) {
-        setPendingConflicts([]);
+      if (cmdOpen) {
+        setCmdOpen(false);
         return true;
       }
       if (boardWizardOpen) {
         setBoardWizardOpen(false);
         return true;
       }
+      if (focusCompleteOpen) {
+        onDismissFocusComplete?.();
+        return true;
+      }
+      if (previewAttachment) {
+        setPreviewAttachment(null);
+        return true;
+      }
       if (tonesOpen) {
         setTonesOpen(false);
         return true;
       }
-      if (syncOpen) {
-        setSyncOpen(false);
+      if (pendingConflicts.length > 0) {
+        setPendingConflicts([]);
         return true;
       }
-      if (cmdOpen) {
-        setCmdOpen(false);
+      if (syncOpen) {
+        setSyncOpen(false);
         return true;
       }
       if (focusSheetOpen) {
@@ -91,6 +98,8 @@ export function useAndroidBackHandler({
     cmdOpen,
     focusSheetOpen,
     setFocusSheetOpen,
+    focusCompleteOpen,
+    onDismissFocusComplete,
     moreSheetOpen,
     setMoreSheetOpen,
     zenTarget,

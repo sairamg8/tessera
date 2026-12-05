@@ -108,12 +108,12 @@ export function DeskWorld({
                 <span className="key-badge">{item.key} {ws?.icon}</span>
               </div>
 
-              <div style={{ fontWeight: 650, fontSize: 14 }}>{item.title}</div>
+              <div style={{ fontWeight: 650, fontSize: "var(--text-secondary)" }}>{item.title}</div>
 
               {item.type === "checklist" && item.items ? (
                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }} onPointerDown={(e) => e.stopPropagation()}>
                   {item.items.map((ci) => (
-                    <label key={ci.id} style={{ display: "flex", gap: 6, fontSize: 12, color: "var(--text-secondary)", cursor: "pointer" }}>
+                    <label key={ci.id} style={{ display: "flex", gap: 6, fontSize: "var(--text-meta)", color: "var(--text-secondary)", cursor: "pointer" }}>
                       <input
                         type="checkbox"
                         checked={ci.done}
@@ -127,17 +127,17 @@ export function DeskWorld({
                   ))}
                 </div>
               ) : item.type === "code" ? (
-                <pre style={{ margin: 0, padding: 8, borderRadius: 8, background: "var(--code-bg)", color: "var(--code-text)", fontFamily: "var(--font-mono)", fontSize: 11, overflowX: "auto" }}>
+                <pre style={{ margin: 0, padding: 8, borderRadius: 8, background: "var(--code-bg)", color: "var(--code-text)", fontFamily: "var(--font-mono)", fontSize: "var(--text-micro)", overflowX: "auto" }}>
                   <code>{item.body}</code>
                 </pre>
               ) : (
-                <div style={{ fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.45, whiteSpace: "pre-wrap" }}>
+                <div style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)", lineHeight: 1.45, whiteSpace: "pre-wrap" }}>
                   {item.body.slice(0, 140)}
                 </div>
               )}
 
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 2 }} onPointerDown={(e) => e.stopPropagation()}>
-                <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{item.status}</span>
+                <span style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>{item.status}</span>
                 <button
                   type="button"
                   className={`focus-btn ${isFocusing && activeFocus ? (activeFocus.isOvertime ? "overtime" : activeFocus.running ? "running" : "paused") : ""}`}

@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { ActiveFocusState, AppPreferences, BoardTab, TaskStatus, TesseraItem, TesseraSnapshot, VitalityState } from "@tessera/core";
+import { buildStatusOptions, type ActiveFocusState, type AppPreferences, type BoardTab, type TaskStatus, type TesseraItem, type TesseraSnapshot, type VitalityState } from "@tessera/core";
 import { BoardView } from "../components/BoardView";
 import { createLocalId } from "../services/createLocalId";
 import type { DialogConfig, DialogResult } from "../components/modalTypes";
@@ -10,6 +10,7 @@ interface BoardPanelProps {
   setPrefs: Dispatch<SetStateAction<AppPreferences>>;
   snapshot: TesseraSnapshot;
   filteredItems: TesseraItem[];
+  overdueItems: TesseraItem[];
   boardTabs: BoardTab[];
   activeFocus: ActiveFocusState | null;
   androidUi?: boolean;
@@ -19,22 +20,30 @@ interface BoardPanelProps {
   openItemInZen: (id: string) => Promise<void>;
   handleStartFocus: (item: string | TesseraItem) => Promise<void>;
   openNewDraftInZen: (partial?: Partial<ItemDraftInput>) => Promise<void>;
+  handleRollOverOverdue: () => void;
+  onActiveAndroidColChange?: (colKey: string | null) => void;
 }
 
 export function BoardPanel({
-  prefs, setPrefs, snapshot, filteredItems, boardTabs, activeFocus, androidUi = false, askDialog,
-  setSnapshot, applyItemUpdateWithWip, openItemInZen, handleStartFocus, openNewDraftInZen
+  prefs, setPrefs, snapshot, filteredItems, overdueItems, boardTabs, activeFocus, androidUi = false, askDialog,
+  setSnapshot, applyItemUpdateWithWip, openItemInZen, handleStartFocus, openNewDraftInZen, handleRollOverOverdue,
+  onActiveAndroidColChange
 }: BoardPanelProps) {
   return (
     <>
         {prefs.view === "board" && (
           <BoardView
             items={filteredItems}
+            overdueItems={overdueItems}
+            showOverdueBanner={prefs.timeFilter === "today" && overdueItems.length > 0}
+            onRollOverOverdue={handleRollOverOverdue}
+            onShowAllTime={() => setPrefs((p) => ({ ...p, timeFilter: "all" }))}
             workspaces={snapshot.workspaces}
             boardTabs={boardTabs}
             activeBoardTabId={prefs.activeBoardTabId ?? boardTabs[0]?.id ?? "workflow"}
             activeFocus={activeFocus}
             androidUi={androidUi}
+            onActiveAndroidColChange={onActiveAndroidColChange}
             onSelectTab={(tabId) => setPrefs((p) => ({ ...p, activeBoardTabId: tabId }))}
             onAddTab={async () => {
               const res = await askDialog({
@@ -71,8 +80,18 @@ export function BoardPanel({
               const nextActiveId = boardTabs.find((t) => t.id !== tabId && !t.deletedAt)?.id ?? "workflow";
               setSnapshot((prev) => {
                 const currentTabs = prev.boardTabs ?? boardTabs;
+                const deletedTab = currentTabs.find((t) => t.id === tabId);
                 const nextTabs = currentTabs.map((t) => (t.id === tabId ? { ...t, deletedAt: now, updatedAt: now } : t));
-                return { ...prev, updatedAt: now, boardTabs: nextTabs };
+                const validKeys = new Set(buildStatusOptions(nextTabs).map((s) => s.key));
+                const nextItems =
+                  deletedTab?.field === "status"
+                    ? prev.items.map((it) =>
+                        !it.deletedAt && !validKeys.has(it.status)
+                          ? { ...it, status: "todo" as TaskStatus, updatedAt: now }
+                          : it
+                      )
+                    : prev.items;
+                return { ...prev, updatedAt: now, boardTabs: nextTabs, items: nextItems };
               });
               if (prefs.activeBoardTabId === tabId) {
                 setPrefs((p) => ({ ...p, activeBoardTabId: nextActiveId }));
@@ -105,18 +124,25 @@ export function BoardPanel({
             onDeleteColumn={(tabId, colKey) => {
               const tab = boardTabs.find((t) => t.id === tabId);
               if (!tab) return;
-              const fallback = tab.columns.find((c) => c.key !== colKey)?.key ?? "todo";
+              const fallback =
+                tab.columns.find((c) => c.key !== colKey && c.key !== "inprogress")?.key ??
+                tab.columns.find((c) => c.key !== colKey)?.key ??
+                "todo";
               const now = Date.now();
+              const affectedIds =
+                tab.field === "status"
+                  ? snapshot.items.filter((it) => !it.deletedAt && it.status === colKey).map((it) => it.id)
+                  : [];
               setSnapshot((prev) => ({
                 ...prev,
                 updatedAt: now,
-                items: prev.items.map((it) =>
-                  tab.field === "status" && it.status === colKey ? { ...it, status: fallback, updatedAt: now } : it
-                ),
                 boardTabs: (prev.boardTabs ?? boardTabs).map((t) =>
                   t.id === tabId ? { ...t, updatedAt: now, columns: t.columns.filter((c) => c.key !== colKey) } : t
                 )
               }));
+              for (const id of affectedIds) {
+                applyItemUpdateWithWip(id, { status: fallback as TaskStatus });
+              }
             }}
             onUpdateItem={applyItemUpdateWithWip}
             onSelectItem={(id) => void openItemInZen(id)}

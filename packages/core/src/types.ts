@@ -18,12 +18,58 @@ export const WORKFLOW_STATUSES: Array<{ key: TaskStatus; label: string; color: s
   { key: "done", label: "Done", color: "var(--crystal)" }
 ];
 
+/** Builds unified status options combining built-in workflow statuses with custom status columns from alive BoardTabs. */
+export function buildStatusOptions(boardTabs: BoardTab[] = []): Array<{ key: TaskStatus; label: string }> {
+  const map = new Map<TaskStatus, string>(WORKFLOW_STATUSES.map((s) => [s.key, s.label]));
+  for (const tab of boardTabs) {
+    if (tab.deletedAt || tab.field !== "status") continue;
+    for (const col of tab.columns) {
+      if (!map.has(col.key)) map.set(col.key, col.label);
+    }
+  }
+  return Array.from(map.entries()).map(([key, label]) => ({ key, label }));
+}
+
 export interface Attachment {
   id: string;
   name: string;
   size: number;
   type: string;
   dataUrl?: string | null;
+  localPath?: string | null;
+  source?: "file" | "photo" | "video";
+  thumbnailDataUrl?: string | null;
+}
+
+export interface MediaSettings {
+  enableCameraCapture: boolean;
+  useDedicatedStorage: boolean;
+  storageFolderName: string;
+  hideFromGallery: boolean;
+}
+
+export const DEFAULT_MEDIA_SETTINGS: MediaSettings = {
+  enableCameraCapture: true,
+  useDedicatedStorage: true,
+  storageFolderName: "TesseraMedia",
+  hideFromGallery: true
+};
+
+export function sanitizeMediaFolderName(raw?: string | null): string {
+  const cleaned = (raw ?? "")
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, "")
+    .slice(0, 48);
+  return cleaned || DEFAULT_MEDIA_SETTINGS.storageFolderName;
+}
+
+export function normalizeMediaSettings(raw?: Partial<MediaSettings> | null): MediaSettings {
+  return {
+    enableCameraCapture: raw?.enableCameraCapture !== false,
+    useDedicatedStorage: raw?.useDedicatedStorage !== false,
+    storageFolderName: sanitizeMediaFolderName(raw?.storageFolderName),
+    hideFromGallery: raw?.hideFromGallery !== false
+  };
 }
 
 export interface BoardColumn {
@@ -51,7 +97,7 @@ export interface DeskTab {
   deletedAt?: number | null;
 }
 
-export type TonePreset = "chime" | "bell" | "sine" | "gong" | "custom";
+export type TonePreset = "chime" | "bell" | "sine" | "gong" | "system" | "custom";
 
 export interface ToneSettings {
   preset: TonePreset;
@@ -59,6 +105,7 @@ export interface ToneSettings {
   customDataUrl: string | null;
   overtimeNudge15m: boolean;
   alarmDurationSec?: number;
+  alarmVolume?: number;
 }
 
 export type OAuthMode = "one_click" | "device_code";
@@ -232,6 +279,8 @@ export interface TesseraSnapshot {
   updatedAt: number;
 }
 
+export type UiDensityMode = "compact" | "default" | "large";
+
 export interface AppPreferences {
   activeWorkspaceId: string;
   theme: ThemeMode;
@@ -246,10 +295,13 @@ export interface AppPreferences {
   controlsHidden: boolean;
   singleWipMode?: boolean;
   autoStartNewTasks?: boolean;
+  uiDensity?: UiDensityMode;
+  docFontSize?: number;
   activeBoardTabId?: string;
   activeDeskTabId?: string;
   activeWhiteboardId?: string | null;
   wbSidebarCollapsed?: boolean;
   wbCollapsedFolders?: Record<string, boolean>;
   toneSettings?: ToneSettings;
+  mediaSettings?: MediaSettings;
 }

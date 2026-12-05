@@ -1,6 +1,6 @@
 import { lazy, Suspense, type Dispatch, type SetStateAction } from "react";
 import type { ActiveFocusState, AppPreferences, DriveSyncMeta, PersistedSyncState, SyncConflict, TesseraItem, TesseraSnapshot, ToneSettings } from "@tessera/core";
-import { ALL_WORKSPACES_ID, buildResetSnapshot, sanitizeSnapshot } from "@tessera/core";
+import { ALL_WORKSPACES_ID, buildImportedSnapshot, sanitizeSnapshot } from "@tessera/core";
 import type { DialogConfig, DialogResult } from "../components/modalTypes";
 import { AudioEngine } from "../services/audio";
 import { exportBackupFile, saveActiveFocusUpdatedAt } from "../services/storage";
@@ -40,7 +40,7 @@ export function SettingsPanel({
   return (
     <>
         {prefs.view === "settings" && (
-          <Suspense fallback={<div style={{ padding: 24, fontSize: 13, color: "var(--text-muted)" }}>Loading Settings…</div>}>
+          <Suspense fallback={<div style={{ padding: 24, fontSize: "var(--text-secondary)", color: "var(--text-muted)" }}>Loading Settings…</div>}>
             <SettingsView
               prefs={prefs}
               toneSettings={toneSettings}
@@ -57,7 +57,11 @@ export function SettingsPanel({
               }}
               onOpenSyncModal={() => setSyncOpen(true)}
               onExportBackup={() => {
-                void exportBackupFile("tessera-flow-backup.json", JSON.stringify({ ...snapshot, activeFocus, activeFocusUpdatedAt: activeFocusUpdatedAtRef.current || snapshot.activeFocusUpdatedAt }, null, 2))
+                const d = new Date();
+                const pad = (n: number) => String(n).padStart(2, "0");
+                const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+                const backupName = `tessera-flow-backup-${stamp}.json`;
+                void exportBackupFile(backupName, JSON.stringify({ ...snapshot, activeFocus, activeFocusUpdatedAt: activeFocusUpdatedAtRef.current || snapshot.activeFocusUpdatedAt }, null, 2))
                   .then((loc) => {
                     if (loc) showToast(`Backup saved to ${loc}`);
                   })
@@ -73,16 +77,17 @@ export function SettingsPanel({
                       showToast("Invalid backup JSON (missing items or workspaces)");
                       return;
                     }
+                    const previewSnap = sanitizeSnapshot(parsed);
+                    const liveItemCount = previewSnap.items.filter((i) => !i.deletedAt).length;
                     const confirmed = await askDialog({
                       title: "Import JSON Backup?",
-                      message: `Replace current workspace with ${parsed.items.filter((i) => !i.deletedAt).length} items from "${file.name}"?`,
+                      message: `Replace current workspace with ${liveItemCount} items from "${file.name}"?`,
                       confirmText: "Import Backup",
                       danger: true
                     });
                     if (!confirmed) return;
                     const now = Math.max(Date.now(), snapshotRef.current.updatedAt + 1);
-                    const importedSnap = sanitizeSnapshot({ ...parsed, updatedAt: now }, now);
-                    const nextSnap = { ...buildResetSnapshot(importedSnap, snapshotRef.current, syncStateRef.current.baseSnapshot, now), activeFocus: importedSnap.activeFocus, activeFocusUpdatedAt: importedSnap.activeFocusUpdatedAt ?? now };
+                    const nextSnap = buildImportedSnapshot(parsed, snapshotRef.current, syncStateRef.current.baseSnapshot, now);
                     setSnapshot(nextSnap);
                     setSyncState((s) => ({ ...s, baseSnapshot: null }));
                     setPendingConflicts([]);
@@ -103,6 +108,7 @@ export function SettingsPanel({
                 });
               }}
               onResetWorkspace={(mode) => void handleWorkspaceReset(mode)}
+              onShowToast={showToast}
             />
           </Suspense>
         )}

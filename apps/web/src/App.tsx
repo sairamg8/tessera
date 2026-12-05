@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useRef } from "react";
-import { createInitialSnapshot } from "@tessera/core";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createInitialSnapshot, toLocalIsoDate, type TaskStatus, type TesseraItem, type VitalityState } from "@tessera/core";
 import { AudioEngine } from "./services/audio";
 import { createLocalId } from "./services/createLocalId";
 import { useFocusActions } from "./hooks/useFocusActions";
+import { useBreakTimer } from "./hooks/useBreakTimer";
 import { useAppState, DEFAULT_TONES } from "./hooks/useAppState";
 import { useItemUpdate } from "./hooks/useItemUpdate";
 import { useItemCreation } from "./hooks/useItemCreation";
 import { useZenDraftActions } from "./hooks/useZenDraftActions";
 import { useWorkspaceData } from "./hooks/useWorkspaceData";
+import { useLocalDayKey } from "./hooks/useLocalDayKey";
 import { useAppPersistence } from "./hooks/useAppPersistence";
 import { useFocusTicker } from "./hooks/useFocusTicker";
 import { useAppShortcuts } from "./hooks/useAppShortcuts";
@@ -24,6 +26,7 @@ import { AppChrome } from "./components/AppChrome";
 import { AndroidBottomNav } from "./components/AndroidBottomNav";
 import { AndroidFab } from "./components/AndroidFab";
 import { ConflictOverlay } from "./components/ConflictOverlay";
+import { FocusCompleteModal } from "./components/FocusCompleteModal";
 import { AttachmentPreviewModal, CommandPaletteModal, NewBoardWizardModal, ToneSettingsModal } from "./components/Modals";
 
 export function App() {
@@ -37,7 +40,7 @@ export function App() {
     syncStateRef, pendingSync, syncInFlightRef, pendingResyncRef, retryTimerRef, backoffAttemptRef,
     lastPullAtRef, activeFocusUpdatedAtRef, snapshotRef, pendingConflicts, setPendingConflicts,
     setSnapshot, previewAttachment, setPreviewAttachment, boardWizardPreset, setBoardWizardPreset,
-    boardWizardOpen, setBoardWizardOpen, toast, setToast, dialogConfig, setDialogConfig,
+    boardWizardOpen, setBoardWizardOpen, toast, setToast, dismissToast, dialogConfig, setDialogConfig,
     activeFocusRef, quotaWarnedRef, showToast, askDialog, closeDialog
   } = useAppState();
 
@@ -48,26 +51,88 @@ export function App() {
   });
 
   const toneSettings = prefs.toneSettings ?? DEFAULT_TONES;
-  useFocusTicker(activeFocus, setActiveFocus, toneSettings, showToast, activeFocusRef);
+  const { alarmState, stopAllAlarms } = useFocusTicker(
+    activeFocus,
+    setActiveFocus,
+    toneSettings,
+    showToast,
+    activeFocusRef
+  );
+
+  const [dismissedCompletionKey, setDismissedCompletionKey] = useState<string | null>(null);
+  const completionKey =
+    activeFocus &&
+    !activeFocus.running &&
+    activeFocus.completedSoundPlayed &&
+    activeFocus.remainingSec === 0 &&
+    !activeFocus.isOvertime
+      ? `${activeFocus.itemId}:${activeFocus.plannedSec}`
+      : null;
+
+  useEffect(() => {
+    if (!completionKey) {
+      setDismissedCompletionKey(null);
+    }
+  }, [completionKey]);
+
+  const focusCompleteOpen = Boolean(completionKey && dismissedCompletionKey !== completionKey);
+  const handleDismissFocusComplete = useCallback(() => {
+    stopAllAlarms();
+    if (completionKey) setDismissedCompletionKey(completionKey);
+  }, [completionKey, stopAllAlarms]);
 
   const attemptCloseZen = useAppShortcuts({
     zenDirtyRef, zenTarget, setZenTarget, setSaveSignal, setCmdOpen, setSyncOpen,
     setTonesOpen, setBoardWizardOpen, setPendingConflicts, setPreviewAttachment,
     setPrefs, dialogConfig, closeDialog, askDialog, cmdOpen, syncOpen, tonesOpen,
     boardWizardOpen, hasConflicts: pendingConflicts.length > 0,
-    hasPreviewAttachment: Boolean(previewAttachment)
+    hasPreviewAttachment: Boolean(previewAttachment),
+    focusCompleteOpen,
+    deviceAuthLocked: Boolean(devicePrompt),
+    onDismissFocusComplete: handleDismissFocusComplete
   });
 
-  const { workspaceItems, workspaceClusters, workspaceSessions, filteredItems } = useWorkspaceData(snapshot, prefs);
+  const { workspaceItems, workspaceClusters, workspaceSessions, overdueItems, filteredItems } = useWorkspaceData(snapshot, prefs);
+  const {
+    activeBreak,
+    breakPrompt,
+    offerBreak,
+    startBreak,
+    toggleBreak,
+    extendBreak,
+    dismissBreak,
+    dismissBreakPrompt
+  } = useBreakTimer(activeFocus, toneSettings, showToast);
+
+  const handleRollOverOverdue = useCallback(() => {
+    if (!overdueItems.length) return;
+    const now = Date.now();
+    const todayIso = toLocalIsoDate(now);
+    const targetIds = new Set(overdueItems.map((it) => it.id));
+    setSnapshot((prev) => ({
+      ...prev,
+      updatedAt: now,
+      items: prev.items.map((it) =>
+        targetIds.has(it.id) ? { ...it, dueDate: todayIso, updatedAt: now } : it
+      )
+    }));
+    AudioEngine.playPop(580, 0.06);
+    showToast(`Moved ${targetIds.size} overdue ${targetIds.size === 1 ? "task" : "tasks"} to Today`);
+  }, [overdueItems, setSnapshot, showToast]);
+
   const applyItemUpdateWithWip = useItemUpdate({
     prefs, snapshotRef, activeFocusRef, setActiveFocus, setSnapshot, showToast
   });
+  const startFocusRef = useRef<(itemOrId: string | TesseraItem) => Promise<void>>(async () => {});
+  const requestStartFocus = useCallback((item: TesseraItem) => {
+    void startFocusRef.current(item);
+  }, []);
   const { allocateNextKeyNum, buildItemObject, commitNewItem } = useItemCreation({
-    snapshot, prefs, activeFocusRef, setPrefs, setActiveFocus, setSnapshot
+    snapshot, prefs, activeFocusRef, setPrefs, setActiveFocus, setSnapshot, onRequestStartFocus: requestStartFocus
   });
   const { openItemInZen, openNewDraftInZen, handleSaveZenDraft, duplicateDraftInZen, recoverDeletedDraft } = useZenDraftActions({
     snapshot, snapshotRef, prefs, activeFocusRef, zenDirtyRef, setActiveFocus, setPrefs, setSnapshot,
-    setZenTarget, askDialog, showToast, allocateNextKeyNum, buildItemObject
+    setZenTarget, askDialog, showToast, allocateNextKeyNum, buildItemObject, onRequestStartFocus: requestStartFocus
   });
 
   const {
@@ -75,9 +140,14 @@ export function App() {
     handleHoldOrBlockFocus,
     handleCompleteFocus,
     handleExtendFocus,
+    handleQuickExtendFocus,
+    handleContinueOvertime,
+    handleLogAndHoldFocus,
+    handleLogAndSwitchFocus,
     handleStopFocus,
     handleCreateTether,
-    handleEditTether
+    handleEditTether,
+    handleDeleteTether
   } = useFocusActions({
     snapshot,
     snapshotRef,
@@ -87,8 +157,11 @@ export function App() {
     askDialog,
     applyItemUpdateWithWip,
     showToast,
-    toneSettings
+    toneSettings,
+    singleWipMode: prefs.singleWipMode !== false,
+    onFocusFinished: offerBreak
   });
+  startFocusRef.current = handleStartFocus;
 
   const driveConnectedRef = useRef(driveMeta.connected);
   driveConnectedRef.current = driveMeta.connected;
@@ -136,7 +209,8 @@ export function App() {
   }, [driveMeta.connected, isOnline, oauthStatusReady, runDriveSync, storageHydrated]);
 
   useDriveSyncEffects({
-    pendingSync, syncState, driveConnected: driveMeta.connected, hasPendingDeviceAuth: Boolean(pendingDeviceAuth), isOnline, setIsOnline,
+    pendingSync, syncState, driveConnected: driveMeta.connected, hasPendingDeviceAuth: Boolean(pendingDeviceAuth),
+    hasPendingConflicts: pendingConflicts.length > 0, isOnline, setIsOnline,
     setActiveFocus, driveConnectedRef, syncStateRef, backoffAttemptRef, lastPullAtRef,
     retryTimerRef, runDriveSync
   });
@@ -147,21 +221,40 @@ export function App() {
   });
 
   const activeFocusItem = useFocusPlatform(snapshot, activeFocus, setActiveFocus, setSnapshot, toneSettings, showToast, storageHydrated);
+  const hasFloatingFocusBar = Boolean((activeFocus && activeFocusItem) || activeBreak || breakPrompt);
   const {
     androidUi,
     moreSheetOpen,
     setMoreSheetOpen,
     focusSheetOpen,
     setFocusSheetOpen
-  } = useAndroidUi(Boolean(activeFocus && activeFocusItem), Boolean(zenTarget));
+  } = useAndroidUi(hasFloatingFocusBar, Boolean(zenTarget));
 
   useAndroidBackHandler({
     dialogConfig, closeDialog, previewAttachment, setPreviewAttachment, pendingConflicts,
     setPendingConflicts, boardWizardOpen, setBoardWizardOpen, tonesOpen, setTonesOpen,
     syncOpen, setSyncOpen, cmdOpen, setCmdOpen,
-    focusSheetOpen, setFocusSheetOpen, moreSheetOpen, setMoreSheetOpen,
+    focusSheetOpen, setFocusSheetOpen,
+    focusCompleteOpen: Boolean(focusCompleteOpen && activeFocusItem),
+    onDismissFocusComplete: handleDismissFocusComplete,
+    moreSheetOpen, setMoreSheetOpen,
     zenTarget, attemptCloseZen
   });
+
+  const dayKey = useLocalDayKey();
+  const upNextTodayItems = useMemo(() => {
+    if (!activeFocusItem) return [];
+    const todayIso = toLocalIsoDate(Date.now());
+    const prioRank: Record<string, number> = { high: 0, medium: 1, low: 2 };
+    const candidates = workspaceItems.filter(
+      (it) => !it.deletedAt && it.id !== activeFocusItem.id && it.status !== "done"
+    );
+    const todayCandidates = candidates.filter((it) => it.dueDate === todayIso);
+    const pool = todayCandidates.length > 0 ? todayCandidates : candidates;
+    return [...pool]
+      .sort((a, b) => (prioRank[a.priority] ?? 1) - (prioRank[b.priority] ?? 1) || b.updatedAt - a.updatedAt)
+      .slice(0, 3);
+  }, [activeFocusItem, workspaceItems, dayKey]);
 
   // Sync live Zen target item when snapshot updates externally
   const liveZenItem = useMemo(() => {
@@ -172,6 +265,7 @@ export function App() {
 
   const boardTabs = snapshot.boardTabs ?? createInitialSnapshot().boardTabs!;
   const deskTabs = snapshot.deskTabs ?? createInitialSnapshot().deskTabs!;
+  const activeBoardColRef = useRef<string | null>(null);
   const activeConflict = pendingConflicts[0] ?? null;
 
   const handleWorkspaceReset = useWorkspaceReset({
@@ -180,7 +274,7 @@ export function App() {
   });
 
   return (
-    <div className={`app-root ${androidUi ? "is-android-ui" : ""} ${prefs.controlsHidden ? "has-hidden-controls" : ""} ${activeFocus && activeFocusItem ? "has-active-focus" : ""} ${zenTarget ? "has-zen-editor" : ""}`}>
+    <div className={`app-root ${androidUi ? "is-android-ui" : ""} ${prefs.controlsHidden ? "has-hidden-controls" : ""} ${hasFloatingFocusBar ? "has-active-focus" : ""} ${zenTarget ? "has-zen-editor" : ""}`}>
       <AppChrome
         prefs={prefs}
         setPrefs={setPrefs}
@@ -201,11 +295,11 @@ export function App() {
       />
 
       <AppStage {...{
-        prefs, setPrefs, snapshot, filteredItems, workspaceClusters, boardTabs, activeFocus,
+        prefs, setPrefs, snapshot, filteredItems, overdueItems, workspaceClusters, boardTabs, activeFocus,
         androidUi, focusSheetOpen, setFocusSheetOpen,
         askDialog, commitNewItem, showToast, openNewDraftInZen, applyItemUpdateWithWip,
-        openItemInZen, handleStartFocus, setSnapshot, workspaceItems, deskTabs, zenTarget,
-        handleCreateTether, handleEditTether, workspaceSessions, boardWizardPreset,
+        openItemInZen, handleStartFocus, handleRollOverOverdue, setSnapshot, workspaceItems, deskTabs, zenTarget,
+        handleCreateTether, handleEditTether, handleDeleteTether, workspaceSessions, boardWizardPreset,
         setBoardWizardPreset, boardWizardOpen, setBoardWizardOpen, toneSettings, driveMeta,
         isOnline, ambientPlaying, setAmbientPlaying, setSyncOpen, snapshotRef, syncStateRef,
         setSyncState, setPendingConflicts, activeFocusUpdatedAtRef, setActiveFocus,
@@ -213,7 +307,14 @@ export function App() {
         zenDirtyRef, activeFocusRef, setPreviewAttachment, handleSaveZenDraft,
         attemptCloseZen, duplicateDraftInZen, recoverDeletedDraft,
         activeFocusItem, handleHoldOrBlockFocus, handleCompleteFocus, handleExtendFocus,
-        handleStopFocus
+        handleStopFocus,
+        activeBreak, breakPrompt, onStartBreak: startBreak, onToggleBreak: toggleBreak,
+        onExtendBreak: extendBreak, onDismissBreak: dismissBreak, onDismissBreakPrompt: dismissBreakPrompt,
+        onStopAlarm: stopAllAlarms,
+        onOpenFocusComplete: () => setDismissedCompletionKey(null),
+        onActiveAndroidColChange: (colKey: string | null) => {
+          activeBoardColRef.current = colKey;
+        }
       }} />
 
       {androidUi && !zenTarget && (
@@ -221,7 +322,24 @@ export function App() {
           <AndroidFab
             visible={prefs.view === "table" || prefs.view === "board"}
             label={prefs.view === "board" ? "New Card" : "New Note"}
-            onClick={() => void openNewDraftInZen({ status: "todo", vitality: "spark" })}
+            onClick={() => {
+              if (prefs.view === "board") {
+                const visibleTabs = boardTabs.filter((t) => !t.deletedAt);
+                const activeTab = visibleTabs.find((t) => t.id === (prefs.activeBoardTabId ?? visibleTabs[0]?.id)) ?? visibleTabs[0];
+                const colKey = activeTab?.columns.some((c) => c.key === activeBoardColRef.current)
+                  ? activeBoardColRef.current
+                  : activeTab?.columns[0]?.key;
+                if (activeTab?.field === "vitality") {
+                  void openNewDraftInZen({ status: "todo", vitality: (colKey || "spark") as VitalityState });
+                  return;
+                }
+                if (colKey) {
+                  void openNewDraftInZen({ status: colKey as TaskStatus, vitality: "spark" });
+                  return;
+                }
+              }
+              void openNewDraftInZen({ status: "todo", vitality: "spark" });
+            }}
           />
           <AndroidBottomNav
             prefs={prefs}
@@ -268,9 +386,26 @@ export function App() {
         onClose={() => setTonesOpen(false)}
         onUpdate={(next) => setPrefs((p) => ({ ...p, toneSettings: next }))}
         onPreview={(next) => AudioEngine.playCompletionTone(next)}
+        onShowToast={showToast}
       />
 
       <AttachmentPreviewModal attachment={previewAttachment} onClose={() => setPreviewAttachment(null)} />
+
+      <FocusCompleteModal
+        open={Boolean(focusCompleteOpen && activeFocusItem)}
+        activeFocus={activeFocus}
+        item={activeFocusItem}
+        upNextItems={upNextTodayItems}
+        alarmRinging={alarmState.ringing}
+        alarmRemainingSec={alarmState.remainingSec}
+        onStopAlarm={stopAllAlarms}
+        onCompleteTask={handleCompleteFocus}
+        onQuickExtend={handleQuickExtendFocus}
+        onContinueOvertime={handleContinueOvertime}
+        onLogAndHold={handleLogAndHoldFocus}
+        onSwitchToTask={handleLogAndSwitchFocus}
+        onDismiss={handleDismissFocusComplete}
+      />
 
       <NewBoardWizardModal
         open={boardWizardOpen}
@@ -337,7 +472,23 @@ export function App() {
         onFactoryReset={() => void handleWorkspaceReset("blank")}
       />
 
-      {toast && <div className="toast-pill">{toast}</div>}
+      {toast && (
+        <div className="toast-pill" role="status" aria-live="polite">
+          <span>{toast.message}</span>
+          {toast.actionLabel && toast.onAction && (
+            <button
+              type="button"
+              className="toast-undo-btn"
+              onClick={() => {
+                toast.onAction?.();
+                dismissToast();
+              }}
+            >
+              {toast.actionLabel}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

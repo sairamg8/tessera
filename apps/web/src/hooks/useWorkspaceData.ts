@@ -1,8 +1,10 @@
 import { useMemo } from "react";
 import type { AppPreferences, TesseraSnapshot, TimeFilter } from "@tessera/core";
-import { ALL_WORKSPACES_ID, matchesTimeFilter } from "@tessera/core";
+import { ALL_WORKSPACES_ID, getOverdueItems, matchesTimeFilter } from "@tessera/core";
+import { useLocalDayKey } from "./useLocalDayKey";
 
 export function useWorkspaceData(snapshot: TesseraSnapshot, prefs: AppPreferences) {
+  const dayKey = useLocalDayKey();
   const workspaceItems = useMemo(() => {
     return snapshot.items.filter(
       (i) => !i.deletedAt && (prefs.activeWorkspaceId === ALL_WORKSPACES_ID || i.workspaceId === prefs.activeWorkspaceId)
@@ -21,6 +23,8 @@ export function useWorkspaceData(snapshot: TesseraSnapshot, prefs: AppPreference
     );
   }, [snapshot.sessions, prefs.activeWorkspaceId]);
 
+  const overdueItems = useMemo(() => getOverdueItems(workspaceItems), [workspaceItems, dayKey]);
+
   const filteredItems = useMemo(() => {
     const tf: TimeFilter =
       prefs.view === "desk"
@@ -29,11 +33,11 @@ export function useWorkspaceData(snapshot: TesseraSnapshot, prefs: AppPreference
         ? "all"
         : prefs.timeFilter;
     return workspaceItems.filter((item) => {
-      if (prefs.vitalityFilter !== "all" && item.vitality !== prefs.vitalityFilter) return false;
+      if (prefs.view === "desk" && prefs.vitalityFilter !== "all" && item.vitality !== prefs.vitalityFilter) return false;
       if (!matchesTimeFilter(item, tf)) return false;
       return true;
     });
-  }, [workspaceItems, prefs.view, prefs.deskTimeFilter, prefs.timeFilter, prefs.vitalityFilter]);
+  }, [workspaceItems, prefs.view, prefs.deskTimeFilter, prefs.timeFilter, prefs.vitalityFilter, dayKey]);
 
-  return { workspaceItems, workspaceClusters, workspaceSessions, filteredItems };
+  return { workspaceItems, workspaceClusters, workspaceSessions, overdueItems, filteredItems };
 }

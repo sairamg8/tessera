@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { AppPreferences, ThemeMode, ToneSettings } from "@tessera/core";
+import type { AppPreferences, ThemeMode, ToneSettings, UiDensityMode } from "@tessera/core";
 import {
   Cloud,
   Database,
@@ -11,6 +11,7 @@ import { checkAndroidExactAlarmPermission, checkAndroidNotificationPermission, c
 
 import { AndroidPermissionSettings } from "./AndroidPermissionSettings";
 import { FocusToneSettings } from "./FocusToneSettings";
+import { MediaStorageSettings } from "./MediaStorageSettings";
 import { SETTINGS_CARD_STYLE, SETTINGS_ROW_STYLE } from "./settingsStyles";
 
 interface SettingsViewProps {
@@ -27,6 +28,7 @@ interface SettingsViewProps {
   onExportBackup: () => void;
   onImportBackupFile: (file: File) => void;
   onResetWorkspace: (mode: "demo" | "blank") => void;
+  onShowToast?: (message: string) => void;
 }
 
 export function SettingsView({
@@ -42,7 +44,8 @@ export function SettingsView({
   onOpenSyncModal,
   onExportBackup,
   onImportBackupFile,
-  onResetWorkspace
+  onResetWorkspace,
+  onShowToast
 }: SettingsViewProps) {
   const android = isAndroidNative();
   const [overlayGranted, setOverlayGranted] = useState<boolean | null>(null);
@@ -82,19 +85,10 @@ export function SettingsView({
   return (
     <section
       className="scroll-view settings-view"
-      style={{
-        padding: "16px 20px 88px",
-        maxWidth: 880,
-        margin: "0 auto",
-        width: "100%",
-        display: "flex",
-        flexDirection: "column",
-        gap: 16
-      }}
     >
       <div>
-        <h2 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: 22 }}>Settings</h2>
-        <p style={{ margin: "4px 0 0", fontSize: 14, color: "var(--text-secondary)" }}>
+        <h2 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: "var(--text-headline)", lineHeight: 1.25 }}>Settings</h2>
+        <p style={{ margin: "4px 0 0", fontSize: "var(--text-secondary)", color: "var(--text-secondary)" }}>
           Configure Android overlay &amp; alert permissions, FlexPomo tones, workflow rules, appearance, and backups.
         </p>
       </div>
@@ -113,13 +107,21 @@ export function SettingsView({
         onUpdateTones={onUpdateTones}
         onPreviewTone={onPreviewTone}
         onToggleAmbient={onToggleAmbient}
+        onShowToast={onShowToast}
+      />
+
+      <MediaStorageSettings
+        android={android}
+        prefs={prefs}
+        onUpdatePrefs={onUpdatePrefs}
+        onShowToast={onShowToast}
       />
 
       {/* Workflow & Appearance */}
       <div style={cardStyle}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Layers size={17} color="var(--accent-primary)" />
-          <h3 style={{ margin: 0, fontSize: 15 }}>Workflow &amp; Appearance</h3>
+          <h3 style={{ margin: 0, fontSize: "var(--text-title)", lineHeight: 1.25 }}>Workflow &amp; Appearance</h3>
         </div>
 
         <div style={rowStyle}>
@@ -144,7 +146,46 @@ export function SettingsView({
           </div>
         </div>
 
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+        <div style={rowStyle}>
+          <span>UI Density</span>
+          <div className="theme-choice-group" role="group" aria-label="UI Density">
+            {(
+              [
+                { key: "compact", label: "Compact" },
+                { key: "default", label: "Default" },
+                { key: "large", label: "Large" }
+              ] as Array<{ key: UiDensityMode; label: string }>
+            ).map((opt) => {
+              const active = (prefs.uiDensity ?? "default") === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  className={`theme-choice${active ? " active" : ""}`}
+                  aria-pressed={active}
+                  onClick={() => onUpdatePrefs((p) => ({ ...p, uiDensity: opt.key }))}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <label style={rowStyle}>
+          <span>Editor Font Size ({prefs.docFontSize ?? 16}px)</span>
+          <input
+            type="range"
+            min={13}
+            max={22}
+            step={1}
+            aria-label="Editor Font Size"
+            value={prefs.docFontSize ?? 16}
+            onChange={(e) => onUpdatePrefs((p) => ({ ...p, docFontSize: Number(e.target.value) || 16 }))}
+          />
+        </label>
+
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--text-secondary)", cursor: "pointer" }}>
           <input
             type="checkbox"
             checked={prefs.singleWipMode !== false}
@@ -153,7 +194,7 @@ export function SettingsView({
           <span>Single-WIP Auto-Hold (automatically pause &amp; hold previous In Progress task)</span>
         </label>
 
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--text-secondary)", cursor: "pointer" }}>
           <input
             type="checkbox"
             checked={prefs.autoStartNewTasks !== false}
@@ -161,11 +202,11 @@ export function SettingsView({
           />
           <span>Auto-start new tasks when focus is idle</span>
         </label>
-        <p style={{ margin: "-8px 0 0 26px", fontSize: 12, color: "var(--text-secondary)" }}>
-          Starts only when no focus session is running or paused.
+        <p style={{ margin: "-8px 0 0 26px", fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
+          Default when adding a task while no focus session is active (can also be toggled per task while creating).
         </p>
 
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--text-secondary)", cursor: "pointer" }}>
           <input
             type="checkbox"
             checked={prefs.controlsHidden}
@@ -193,13 +234,13 @@ export function SettingsView({
       <div style={cardStyle}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Database size={17} color="var(--accent-primary)" />
-          <h3 style={{ margin: 0, fontSize: 15 }}>Cloud Sync &amp; Data Backup</h3>
+          <h3 style={{ margin: 0, fontSize: "var(--text-title)", lineHeight: 1.25 }}>Cloud Sync &amp; Data Backup</h3>
         </div>
 
         <div style={rowStyle}>
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             <span style={{ fontWeight: 600 }}>Google Drive OAuth Sync</span>
-            <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+            <span style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
               {!isOnline
                 ? "Offline — changes queued locally"
                 : driveConnected

@@ -102,7 +102,7 @@ export function WorkspaceTabs({
 
           {wsOpen && (
             <div className="popover-menu ws-switch-popover">
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: "var(--text-muted)", padding: "2px 8px" }}>
+              <div style={{ fontSize: "var(--text-micro)", fontWeight: 700, color: "var(--text-muted)", padding: "2px 8px" }}>
                 WORKSPACES
               </div>
               <button
@@ -167,8 +167,8 @@ export function WorkspaceTabs({
             </button>
 
             {timeOpen && (
-              <div className="popover-menu ws-switch-popover" style={{ width: 205 }}>
-                <div style={{ fontSize: 10.5, fontWeight: 700, color: "var(--text-muted)", padding: "2px 8px" }}>
+              <div className="popover-menu ws-switch-popover">
+                <div style={{ fontSize: "var(--text-micro)", fontWeight: 700, color: "var(--text-muted)", padding: "2px 8px" }}>
                   TIMEFRAME SCOPE
                 </div>
                 {TIME_OPTIONS.map((opt) => {

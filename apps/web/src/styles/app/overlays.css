@@ -21,6 +21,7 @@
   padding: 11px 14px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-1);
+  flex-shrink: 0;
 }
 .zen-header-row {
   display: flex;
@@ -103,7 +104,7 @@
   background: transparent;
   padding: 7px 10px;
   border-radius: 8px;
-  font-size: 12.5px;
+  font-size: var(--text-meta);
   cursor: pointer;
 }
 .popover-menu button:hover { background: var(--surface-hover); }
@@ -112,13 +113,30 @@
   position: fixed;
   bottom: 20px;
   right: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   padding: 8px 16px;
   border-radius: 999px;
   background: var(--surface-solid);
   border: 1px solid var(--accent-primary);
   box-shadow: var(--shadow-float);
-  font-size: 12.5px;
+  font-size: var(--text-meta);
   font-weight: 600;
   z-index: 150;
+}
+
+.toast-undo-btn {
+  border: none;
+  background: var(--accent-glow);
+  color: var(--accent-primary);
+  border-radius: 999px;
+  padding: 4px 12px;
+  min-height: 32px;
+  font-size: var(--text-meta);
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 

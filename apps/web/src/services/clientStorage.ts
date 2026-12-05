@@ -2,24 +2,34 @@ import {
   ALL_WORKSPACES_ID,
   ActiveFocusState,
   AppPreferences,
+  DEFAULT_MEDIA_SETTINGS,
   DriveSyncMeta,
+  MediaSettings,
   PersistedSyncState,
   TesseraSnapshot,
   WORKFLOW_STATUSES,
   createInitialSnapshot,
+  normalizeMediaSettings,
+  sanitizeMediaFolderName,
   tickActiveFocus,
   sanitizeSnapshot
 } from "@tessera/core";
+export { DEFAULT_MEDIA_SETTINGS, normalizeMediaSettings, sanitizeMediaFolderName };
 import { idbGet, idbSet } from "./idbStore";
 
-const SNAPSHOT_KEY = "tessera_flow_snapshot_v1";
-const SYNC_STATE_KEY = "tessera_flow_sync_state_v1";
-const PREFS_KEY = "tessera_flow_prefs_v1";
+export const SNAPSHOT_STORAGE_KEY = "tessera_flow_snapshot_v1";
+export const SYNC_STATE_STORAGE_KEY = "tessera_flow_sync_state_v1";
+export const PREFS_STORAGE_KEY = "tessera_flow_prefs_v1";
 export const FOCUS_STORAGE_KEY = "tessera_flow_active_focus_v1";
+export const FOCUS_UPDATED_AT_STORAGE_KEY = "tessera_flow_active_focus_updated_at_v1";
+export const DRIVE_STORAGE_KEY = "tessera_flow_drive_meta_v1";
+const SNAPSHOT_KEY = SNAPSHOT_STORAGE_KEY;
+const SYNC_STATE_KEY = SYNC_STATE_STORAGE_KEY;
+const PREFS_KEY = PREFS_STORAGE_KEY;
 const FOCUS_KEY = FOCUS_STORAGE_KEY;
-const FOCUS_UPDATED_AT_KEY = "tessera_flow_active_focus_updated_at_v1";
+const FOCUS_UPDATED_AT_KEY = FOCUS_UPDATED_AT_STORAGE_KEY;
 const PREFS_UPDATED_AT_KEY = "tessera_flow_prefs_updated_at_v1";
-const DRIVE_KEY = "tessera_flow_drive_meta_v1";
+const DRIVE_KEY = DRIVE_STORAGE_KEY;
 
 function normalizeSnapshot(parsed: TesseraSnapshot): TesseraSnapshot {
   const seed = createInitialSnapshot();
@@ -48,14 +58,32 @@ function normalizeSnapshot(parsed: TesseraSnapshot): TesseraSnapshot {
   };
 }
 
+function parseStoredSnapshot(raw: string | null): TesseraSnapshot | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as TesseraSnapshot;
+    if (parsed && Array.isArray(parsed.workspaces) && Array.isArray(parsed.items)) {
+      return parsed;
+    }
+  } catch {
+    // Ignore malformed localStorage snapshot JSON
+  }
+  return null;
+}
+
+export function hasLocalSnapshot(): boolean {
+  try {
+    return parseStoredSnapshot(localStorage.getItem(SNAPSHOT_KEY)) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function loadSnapshot(): TesseraSnapshot {
   try {
-    const raw = localStorage.getItem(SNAPSHOT_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as TesseraSnapshot;
-      if (parsed && Array.isArray(parsed.workspaces) && Array.isArray(parsed.items)) {
-        return normalizeSnapshot(sanitizeSnapshot(parsed));
-      }
+    const parsed = parseStoredSnapshot(localStorage.getItem(SNAPSHOT_KEY));
+    if (parsed) {
+      return normalizeSnapshot(sanitizeSnapshot(parsed));
     }
   } catch {
     // Fallback to clean seed snapshot
@@ -71,15 +99,19 @@ export async function loadSnapshotFromIdb(): Promise<TesseraSnapshot | null> {
   return null;
 }
 
-export function saveSnapshot(snapshot: TesseraSnapshot): { ok: boolean; quotaExceeded?: boolean } {
-  void idbSet(SNAPSHOT_KEY, snapshot);
+export function saveSnapshot(snapshot: TesseraSnapshot): {
+  ok: boolean;
+  quotaExceeded?: boolean;
+  idbPromise: Promise<boolean>;
+} {
+  const idbPromise = idbSet(SNAPSHOT_KEY, snapshot);
   try {
     localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot));
-    return { ok: true };
+    return { ok: true, idbPromise };
   } catch (err) {
     const isQuota =
       err instanceof DOMException && (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014);
-    return { ok: false, quotaExceeded: isQuota };
+    return { ok: false, quotaExceeded: isQuota, idbPromise };
   }
 }
 
@@ -135,6 +167,8 @@ function defaultPreferences(): AppPreferences {
     controlsHidden: false,
     singleWipMode: true,
     autoStartNewTasks: true,
+    uiDensity: "default",
+    docFontSize: 16,
     activeBoardTabId: "workflow",
     activeDeskTabId: "desk_all",
     activeWhiteboardId: "wb_eng_1",
@@ -144,17 +178,36 @@ function defaultPreferences(): AppPreferences {
       preset: "chime",
       customName: "",
       customDataUrl: null,
-      overtimeNudge15m: false
-    }
+      overtimeNudge15m: false,
+      alarmDurationSec: 30,
+      alarmVolume: 85
+    },
+    mediaSettings: { ...DEFAULT_MEDIA_SETTINGS }
   };
 }
 
 function normalizePreferences(parsed: Partial<AppPreferences> | null | undefined): AppPreferences {
   const defaults = defaultPreferences();
+  const mergedTone = { ...defaults.toneSettings!, ...(parsed?.toneSettings ?? {}) };
+  const rawVolume = mergedTone.alarmVolume;
+  mergedTone.alarmVolume =
+    typeof rawVolume === "number" && Number.isFinite(rawVolume)
+      ? Math.max(0, Math.min(100, Math.round(rawVolume)))
+      : 85;
+  const rawDensity = parsed?.uiDensity;
+  const uiDensity = rawDensity === "compact" || rawDensity === "default" || rawDensity === "large" ? rawDensity : "default";
+  const rawDocSize = parsed?.docFontSize;
+  const docFontSize =
+    typeof rawDocSize === "number" && Number.isFinite(rawDocSize)
+      ? Math.max(13, Math.min(22, Math.round(rawDocSize)))
+      : 16;
   return {
     ...defaults,
     ...(parsed ?? {}),
-    toneSettings: { ...defaults.toneSettings!, ...(parsed?.toneSettings ?? {}) }
+    uiDensity,
+    docFontSize,
+    toneSettings: mergedTone,
+    mediaSettings: normalizeMediaSettings(parsed?.mediaSettings)
   };
 }
 

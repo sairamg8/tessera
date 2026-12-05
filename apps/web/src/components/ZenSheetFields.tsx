@@ -1,8 +1,8 @@
 
 import type { Dispatch, RefObject, SetStateAction } from "react";
-import type { TaskPriority, TaskStatus, TesseraItem, VitalityState, WhiteboardDoc } from "@tessera/core";
-import { WORKFLOW_STATUSES } from "@tessera/core";
-import { PenTool } from "lucide-react";
+import type { BoardTab, TaskPriority, TaskStatus, TesseraItem, VitalityState, WhiteboardDoc } from "@tessera/core";
+import { buildStatusOptions, formatDueDateLabel, isItemOverdue, shiftLocalIsoDate, toLocalIsoDate } from "@tessera/core";
+import { Calendar, PenTool } from "lucide-react";
 import { createLocalId } from "../services/createLocalId";
 
 export const DURATION_OPTIONS = [15, 25, 45, 60, 90];
@@ -14,20 +14,20 @@ interface ZenSheetFieldsProps {
   customMinMode: boolean;
   setCustomMinMode: Dispatch<SetStateAction<boolean>>;
   linkedBoards: WhiteboardDoc[];
+  boardTabs?: BoardTab[];
   titleInputRef: RefObject<HTMLInputElement | null>;
   patchDraft: (patch: Partial<TesseraItem>) => void;
-  normalizeDraft: (draft: TesseraItem) => TesseraItem;
-  onSaveDraft: (draft: TesseraItem, isNew: boolean, opts?: { closeAfter?: boolean; skipAutoStart?: boolean; baseItem?: TesseraItem | null }) => TesseraItem | null;
-  setDraft: Dispatch<SetStateAction<TesseraItem | null>>;
-  setDirty: Dispatch<SetStateAction<boolean>>;
+  onCommitForWhiteboard: () => Promise<TesseraItem | null>;
   onOpenLinkedWhiteboard: (item: TesseraItem) => void;
 }
 
 export function ZenSheetFields({
   draft, isNewDraft, dirty, customMinMode, setCustomMinMode,
-  linkedBoards, titleInputRef, patchDraft, normalizeDraft,
-  onSaveDraft, setDraft, setDirty, onOpenLinkedWhiteboard
+  linkedBoards, boardTabs, titleInputRef, patchDraft,
+  onCommitForWhiteboard, onOpenLinkedWhiteboard
 }: ZenSheetFieldsProps) {
+  const statusOptions = buildStatusOptions(boardTabs);
+  const hasCurrentStatus = statusOptions.some((s) => s.key === draft.status);
 
   return (
     <>
@@ -40,7 +40,7 @@ export function ZenSheetFields({
           onChange={(e) => {
             patchDraft({ title: e.target.value });
           }}
-          style={{ border: "none", background: "transparent", outline: "none", fontFamily: "var(--font-display)", fontSize: 20, fontWeight: 600 }}
+          style={{ border: "none", background: "transparent", outline: "none", fontFamily: "var(--font-display)", fontSize: "var(--text-headline)", fontWeight: 600 }}
         />
         {/* Body / Checklist */}
         {draft.type === "checklist" ? (
@@ -87,7 +87,7 @@ export function ZenSheetFields({
               id="zen-description"
               rows={8}
               className="inline-field zen-description"
-              style={{ lineHeight: 1.65, resize: "vertical" }}
+              style={{ fontSize: "var(--doc-font-size)", lineHeight: 1.65, resize: "vertical" }}
               placeholder="Describe the task…"
               value={draft.body}
               onChange={(e) => patchDraft({ body: e.target.value })}
@@ -97,7 +97,7 @@ export function ZenSheetFields({
 
         {/* Decoupled Workflow Status & Knowledge Vitality */}
         <div className="zen-two-col">
-          <label style={{ fontSize: 11.5, color: "var(--text-secondary)", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+          <label style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
             Workflow Status
             <select
               className="status-select"
@@ -106,12 +106,13 @@ export function ZenSheetFields({
               value={draft.status}
               onChange={(e) => patchDraft({ status: e.target.value as TaskStatus })}
             >
-              {WORKFLOW_STATUSES.map((s) => (
+              {statusOptions.map((s) => (
                 <option key={s.key} value={s.key}>{s.label}</option>
               ))}
+              {!hasCurrentStatus && <option value={draft.status}>{draft.status}</option>}
             </select>
           </label>
-          <label style={{ fontSize: 11.5, color: "var(--text-secondary)", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+          <label style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
             Knowledge Vitality
             <select
               className="select-pill"
@@ -129,7 +130,7 @@ export function ZenSheetFields({
 
         {/* Clean FlexPomo Focus Strip: Priority + Duration Dropdown + Custom + Focus */}
         <div className="zen-focus-strip" style={{ padding: 10, borderRadius: 12, background: "var(--surface-2)", display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: "var(--text-meta)" }}>
             <label style={{ display: "flex", alignItems: "center", gap: 4 }}>
               Priority:
               <select
@@ -180,22 +181,73 @@ export function ZenSheetFields({
             </label>
           </div>
 
+          <div className="zen-due-row">
+            <span className="zen-due-label">
+              <Calendar size={12} />
+              <span>Due:</span>
+            </span>
+            <div className="zen-due-controls">
+              {(() => {
+                const todayIso = toLocalIsoDate(Date.now());
+                const tomorrowIso = shiftLocalIsoDate(todayIso, 1);
+                const overdue = isItemOverdue(draft);
+                const dueMeta = formatDueDateLabel(draft.dueDate);
+                return (
+                  <>
+                    <button
+                      type="button"
+                      className={`ws-tab ${draft.dueDate === todayIso ? "active" : ""}`}
+                      style={{ fontSize: "var(--text-micro)", padding: "2px 8px" }}
+                      onClick={() => patchDraft({ dueDate: todayIso })}
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      className={`ws-tab ${draft.dueDate === tomorrowIso ? "active" : ""}`}
+                      style={{ fontSize: "var(--text-micro)", padding: "2px 8px" }}
+                      onClick={() => patchDraft({ dueDate: tomorrowIso })}
+                    >
+                      Tomorrow
+                    </button>
+                    <input
+                      type="date"
+                      aria-label="Due date"
+                      className={`inline-field zen-due-input ${overdue ? "overdue" : ""}`}
+                      value={draft.dueDate ?? ""}
+                      onChange={(e) => patchDraft({ dueDate: e.target.value || null })}
+                    />
+                    {draft.dueDate && (
+                      <button
+                        type="button"
+                        className="tab-del-x"
+                        title="Clear due date"
+                        aria-label="Clear due date"
+                        onClick={() => patchDraft({ dueDate: null })}
+                      >
+                        ✕
+                      </button>
+                    )}
+                    {overdue && (
+                      <span className="due-badge overdue">{dueMeta.label}</span>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
             <button
               type="button"
               className="pill-btn"
-              style={{ fontSize: 11.5 }}
+              style={{ fontSize: "var(--text-meta)" }}
               onClick={() => {
-                const target =
-                  isNewDraft || dirty
-                    ? onSaveDraft(normalizeDraft(draft), isNewDraft, { closeAfter: false, skipAutoStart: true })
-                    : draft;
-                if (!target) return;
-                if (isNewDraft || dirty) {
-                  setDraft(structuredClone(target));
-                  setDirty(false);
-                }
-                onOpenLinkedWhiteboard(target);
+                void (async () => {
+                  const target = isNewDraft || dirty ? await onCommitForWhiteboard() : draft;
+                  if (!target) return;
+                  onOpenLinkedWhiteboard(target);
+                })();
               }}
             >
               <PenTool size={12} />

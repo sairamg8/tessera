@@ -21,6 +21,18 @@ import {
 import type { PendingDeviceAuth } from "../services/storage";
 import type { DialogConfig, DialogResult } from "../components/modalTypes";
 
+export interface ShowToastOptions {
+  durationMs?: number;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
+export interface ToastPayload {
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
 export const DEFAULT_TONES: ToneSettings = {
   preset: "chime",
   customName: "",
@@ -36,7 +48,7 @@ export function useAppState() {
   const [driveMeta, setDriveMeta] = useState<DriveSyncMeta>(() => loadDriveMeta());
   const [ambientPlaying, setAmbientPlaying] = useState(false);
 
-  const [zenTarget, setZenTarget] = useState<{ item: TesseraItem; isNew: boolean } | null>(null);
+  const [zenTarget, setZenTarget] = useState<{ item: TesseraItem; isNew: boolean; openToken?: number } | null>(null);
   const zenDirtyRef = useRef(false);
   const [saveSignal, setSaveSignal] = useState(0);
 
@@ -83,7 +95,7 @@ export function useAppState() {
     defaultTitle?: string;
   } | null>(null);
   const [boardWizardOpen, setBoardWizardOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastPayload | null>(null);
 
   const [dialogConfig, setDialogConfig] = useState<DialogConfig | null>(null);
   const dialogResolverRef = useRef<((res: DialogResult | null) => void) | null>(null);
@@ -92,15 +104,29 @@ export function useAppState() {
   activeFocusRef.current = activeFocus;
   const quotaWarnedRef = useRef(false);
 
-  const showToast = useCallback((msg: string) => {
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(null);
+  }, []);
+
+  const showToast = useCallback((msg: string, opts?: ShowToastOptions) => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
-    setToast(msg);
+    const payload: ToastPayload = {
+      message: msg,
+      actionLabel: opts?.actionLabel,
+      onAction: opts?.onAction
+    };
+    setToast(payload);
+    const duration = opts?.durationMs ?? (opts?.actionLabel ? 4000 : 2700);
     toastTimerRef.current = window.setTimeout(() => {
       toastTimerRef.current = null;
-      setToast((cur) => (cur === msg ? null : cur));
-    }, 2700);
+      setToast((cur) => (cur === payload ? null : cur));
+    }, duration);
   }, []);
 
   const askDialog = useCallback((cfg: DialogConfig): Promise<DialogResult | null> => {
@@ -131,7 +157,7 @@ export function useAppState() {
     syncStateRef, pendingSync, syncInFlightRef, pendingResyncRef, retryTimerRef, backoffAttemptRef,
     lastPullAtRef, activeFocusUpdatedAtRef, snapshotRef, pendingConflicts, setPendingConflicts,
     setSnapshot, previewAttachment, setPreviewAttachment, boardWizardPreset, setBoardWizardPreset,
-    boardWizardOpen, setBoardWizardOpen, toast, setToast, dialogConfig, setDialogConfig,
+    boardWizardOpen, setBoardWizardOpen, toast, setToast, dismissToast, dialogConfig, setDialogConfig,
     dialogResolverRef, activeFocusRef, quotaWarnedRef, showToast, askDialog, closeDialog
   };
 }

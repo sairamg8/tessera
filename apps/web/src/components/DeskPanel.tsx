@@ -15,6 +15,7 @@ interface DeskPanelProps {
   snapshot: TesseraSnapshot;
   filteredItems: TesseraItem[];
   workspaceItems: TesseraItem[];
+  overdueItems: TesseraItem[];
   workspaceClusters: ClusterZone[];
   deskTabs: DeskTab[];
   activeFocus: ActiveFocusState | null;
@@ -28,13 +29,14 @@ interface DeskPanelProps {
   handleCreateTether: (fromId: string, toId: string) => Promise<void>;
   handleEditTether: (tether: Tether) => Promise<void>;
   handleStartFocus: (item: string | TesseraItem) => Promise<void>;
+  handleRollOverOverdue: () => void;
 }
 
 export function DeskPanel({
-  prefs, setPrefs, snapshot, filteredItems, workspaceItems, workspaceClusters,
+  prefs, setPrefs, snapshot, filteredItems, workspaceItems, overdueItems, workspaceClusters,
   deskTabs, activeFocus, zenTarget, askDialog, setSnapshot, showToast,
   openItemInZen, applyItemUpdateWithWip, openNewDraftInZen,
-  handleCreateTether, handleEditTether, handleStartFocus
+  handleCreateTether, handleEditTether, handleStartFocus, handleRollOverOverdue
 }: DeskPanelProps) {
   return (
     <>
@@ -42,6 +44,8 @@ export function DeskPanel({
           <DeskView
             items={filteredItems}
             allItems={workspaceItems}
+            overdueItems={overdueItems}
+            onRollOverOverdue={handleRollOverOverdue}
             clusters={workspaceClusters}
             tethers={snapshot.tethers}
             workspaces={snapshot.workspaces}
@@ -89,20 +93,31 @@ export function DeskPanel({
             }}
             onDeleteDeskTab={(tabId) => {
               const now = Date.now();
-              const nextAlive = deskTabs.find((t) => t.id !== tabId && !t.deletedAt);
+              const visibleClusterIds = new Set(workspaceClusters.map((c) => c.id));
+              const nextAlive = deskTabs.find(
+                (t) => t.id !== tabId && !t.deletedAt && (t.clusterId === "all" || visibleClusterIds.has(t.clusterId))
+              );
               const nextTabId = nextAlive?.id ?? "desk_all";
               const nextClusterFilter = nextAlive?.clusterId ?? "all";
               setSnapshot((prev) => {
                 const currentTabs = prev.deskTabs ?? deskTabs;
                 const deletedTab = currentTabs.find((t) => t.id === tabId);
+                const deletedClusterId = deletedTab?.clusterId && deletedTab.clusterId !== "all" ? deletedTab.clusterId : null;
                 const nextTabs = currentTabs.map((t) => (t.id === tabId ? { ...t, deletedAt: now, updatedAt: now } : t));
                 return {
                   ...prev,
                   updatedAt: now,
                   deskTabs: nextTabs,
                   clusters: prev.clusters.map((c) =>
-                    deletedTab && c.id === deletedTab.clusterId ? { ...c, deletedAt: now, updatedAt: now } : c
-                  )
+                    deletedClusterId && c.id === deletedClusterId ? { ...c, deletedAt: now, updatedAt: now } : c
+                  ),
+                  items: deletedClusterId
+                    ? prev.items.map((it) =>
+                        !it.deletedAt && it.clusterId === deletedClusterId
+                          ? { ...it, clusterId: null, updatedAt: now }
+                          : it
+                      )
+                    : prev.items
                 };
               });
               if (prefs.activeDeskTabId === tabId) {
@@ -117,7 +132,15 @@ export function DeskPanel({
             onChangeVitalityFilter={(v) => setPrefs((p) => ({ ...p, vitalityFilter: v }))}
             onSelectItem={(id) => void openItemInZen(id)}
             onMoveItem={(id, x, y) => applyItemUpdateWithWip(id, { x, y })}
-            onCreateAtPoint={(x, y, clusterId) => void openNewDraftInZen({ x, y, clusterId })}
+            onCreateAtPoint={(x, y, clusterId) => {
+              const targetCluster = clusterId ? workspaceClusters.find((c) => c.id === clusterId && !c.deletedAt) : null;
+              void openNewDraftInZen({
+                x,
+                y,
+                clusterId: targetCluster ? targetCluster.id : null,
+                ...(targetCluster ? { workspaceId: targetCluster.workspaceId } : {})
+              });
+            }}
             onCreateTether={handleCreateTether}
             onEditTether={handleEditTether}
             onStartFocus={(id) => void handleStartFocus(id)}

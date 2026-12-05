@@ -12,11 +12,14 @@ import type {
 import { formatFocusDisplay } from "@tessera/core";
 import { DeskScopeControls } from "./DeskScopeControls";
 import { DeskWorld } from "./DeskWorld";
+import { OverdueCarryoverBanner } from "./OverdueCarryoverBanner";
 import { useDeskCamera } from "../hooks/useDeskCamera";
 
 interface DeskViewProps {
   items: TesseraItem[];
   allItems: TesseraItem[];
+  overdueItems?: TesseraItem[];
+  onRollOverOverdue?: () => void;
   clusters: ClusterZone[];
   tethers: Tether[];
   workspaces: Workspace[];
@@ -45,6 +48,8 @@ interface DeskViewProps {
 export function DeskView({
   items,
   allItems,
+  overdueItems = [],
+  onRollOverOverdue,
   clusters,
   tethers,
   workspaces,
@@ -79,18 +84,24 @@ export function DeskView({
 
   const wsMap = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
 
-  const visibleTabs = useMemo(() => deskTabs.filter((t) => !t.deletedAt), [deskTabs]);
+  const workspaceClusterIds = useMemo(() => new Set(clusters.map((c) => c.id)), [clusters]);
+  const visibleTabs = useMemo(
+    () => deskTabs.filter((t) => !t.deletedAt && (t.clusterId === "all" || workspaceClusterIds.has(t.clusterId))),
+    [deskTabs, workspaceClusterIds]
+  );
   const activeTab = visibleTabs.find((t) => t.id === activeDeskTabId) ?? visibleTabs[0];
+  const effectiveClusterFilter =
+    clusterFilter !== "all" && workspaceClusterIds.has(clusterFilter) ? clusterFilter : "all";
 
   const scopedItems = useMemo(() => {
-    if (clusterFilter === "all") return items;
-    return items.filter((i) => i.clusterId === clusterFilter);
-  }, [items, clusterFilter]);
+    if (effectiveClusterFilter === "all") return items;
+    return items.filter((i) => i.clusterId === effectiveClusterFilter);
+  }, [items, effectiveClusterFilter]);
 
   const scopedClusters = useMemo(() => {
-    if (clusterFilter === "all") return clusters;
-    return clusters.filter((c) => c.id === clusterFilter);
-  }, [clusters, clusterFilter]);
+    if (effectiveClusterFilter === "all") return clusters;
+    return clusters.filter((c) => c.id === effectiveClusterFilter);
+  }, [clusters, effectiveClusterFilter]);
 
   const visibleIds = useMemo(() => new Set(scopedItems.map((i) => i.id)), [scopedItems]);
 
@@ -103,12 +114,14 @@ export function DeskView({
     viewportRef,
     scopedItems,
     allItems,
-    cancelCardDragRef
+    cancelCardDragRef,
+    cancelTetherDragRef
   });
 
   const startCardDrag = (e: React.PointerEvent, item: TesseraItem) => {
     e.stopPropagation();
-    if (activePointersRef.current.size >= 2) return;
+    if ((e.pointerType === "mouse" && e.button !== 0) || activePointersRef.current.size >= 2) return;
+    const dragPointerId = e.pointerId;
     const sx = e.clientX, sy = e.clientY, ox = item.x, oy = item.y;
     didDragRef.current = false;
     let latestX = ox;
@@ -129,13 +142,18 @@ export function DeskView({
     };
 
     const onMove = (mv: PointerEvent) => {
-      if (cancelled || activePointersRef.current.size >= 2) return;
+      if (mv.pointerId !== dragPointerId || cancelled || activePointersRef.current.size >= 2) return;
+      if (mv.pointerType === "mouse" && mv.buttons === 0) {
+        onCancel(mv);
+        return;
+      }
       if (Math.hypot(mv.clientX - sx, mv.clientY - sy) > 4) didDragRef.current = true;
       latestX = Math.max(20, Math.min(3700, Math.round(ox + (mv.clientX - sx) / zoomRef.current)));
       latestY = Math.max(20, Math.min(2780, Math.round(oy + (mv.clientY - sy) / zoomRef.current)));
       setDragPos({ id: item.id, x: latestX, y: latestY });
     };
-    const onUp = () => {
+    const onUp = (up: PointerEvent) => {
+      if (up.pointerId !== dragPointerId) return;
       cleanup();
       cancelCardDragRef.current = null;
       if (cancelled) return;
@@ -148,7 +166,8 @@ export function DeskView({
       }
     };
     window.addEventListener("pointermove", onMove);
-    const onCancel = () => {
+    const onCancel = (ev: PointerEvent) => {
+      if (ev.pointerId !== dragPointerId) return;
       cancelled = true;
       didDragRef.current = false;
       cleanup();
@@ -161,10 +180,17 @@ export function DeskView({
 
   const startTetherDrag = (e: React.PointerEvent, fromItem: TesseraItem, side: "left" | "right") => {
     e.stopPropagation();
+    if ((e.pointerType === "mouse" && e.button !== 0) || activePointersRef.current.size >= 2) return;
+    const dragPointerId = e.pointerId;
     const x1 = side === "right" ? fromItem.x + 268 : fromItem.x;
     const y1 = fromItem.y + 72;
     const outDir = side === "right" ? 1 : -1;
     const onMove = (mv: PointerEvent) => {
+      if (mv.pointerId !== dragPointerId || cancelled || activePointersRef.current.size >= 2) return;
+      if (mv.pointerType === "mouse" && mv.buttons === 0) {
+        cancel();
+        return;
+      }
       const rect = viewportRef.current?.getBoundingClientRect();
       if (!rect) return;
       const wx = (mv.clientX - rect.left - panRef.current.x) / zoomRef.current;
@@ -178,7 +204,14 @@ export function DeskView({
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
     };
+    const cancel = () => {
+      cancelled = true;
+      cleanup();
+      cancelTetherDragRef.current = null;
+      setDraftLine(null);
+    };
     const onUp = (up: PointerEvent) => {
+      if (up.pointerId !== dragPointerId) return;
       cleanup();
       cancelTetherDragRef.current = null;
       setDraftLine(null);
@@ -187,14 +220,11 @@ export function DeskView({
       const toId = target?.dataset.cardId;
       if (toId && toId !== fromItem.id) onCreateTether(fromItem.id, toId);
     };
-    const onCancel = () => {
-      cancelled = true;
-      cleanup();
-      cancelTetherDragRef.current = null;
-      setDraftLine(null);
+    const onCancel = (ev: PointerEvent) => {
+      if (ev.pointerId === dragPointerId) cancel();
     };
     cancelTetherDragRef.current?.();
-    cancelTetherDragRef.current = onCancel;
+    cancelTetherDragRef.current = cancel;
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
@@ -223,12 +253,14 @@ export function DeskView({
       className="desk-viewport"
       onPointerDownCapture={handleViewportPointerDownCapture}
       onDoubleClick={(e) => {
-        if ((e.target as HTMLElement).closest(".desk-card")) return;
+        if ((e.target as Element | null)?.closest(".desk-card, .desk-hud, .desk-tabs-bar, .overdue-banner, svg text, svg path, button, input, select, a, label")) {
+          return;
+        }
         const rect = viewportRef.current?.getBoundingClientRect();
         if (!rect) return;
         const x = Math.max(20, Math.min(3700, Math.round((e.clientX - rect.left - pan.x) / zoom - 134)));
         const y = Math.max(20, Math.min(2780, Math.round((e.clientY - rect.top - pan.y) / zoom - 60)));
-        onCreateAtPoint(x, y, clusterFilter === "all" ? null : clusterFilter);
+        onCreateAtPoint(x, y, effectiveClusterFilter === "all" ? null : effectiveClusterFilter);
       }}
     >
       <DeskScopeControls
@@ -243,6 +275,15 @@ export function DeskView({
         onChangeDeskTimeFilter={onChangeDeskTimeFilter}
         onChangeVitalityFilter={onChangeVitalityFilter}
       />
+
+      {!controlsHidden && deskTimeFilter === "today" && overdueItems.length > 0 && onRollOverOverdue && (
+        <OverdueCarryoverBanner
+          overdueItems={overdueItems}
+          floating
+          onRollOverAll={onRollOverOverdue}
+          onShowAllTime={() => onChangeDeskTimeFilter("all")}
+        />
+      )}
 
       <DeskWorld
         pan={pan}
@@ -268,7 +309,7 @@ export function DeskView({
 
       {!controlsHidden && (
         <div className="desk-hud" onPointerDown={(e) => e.stopPropagation()}>
-          <div style={{ display: "flex", gap: 4, padding: "4px 6px", borderRadius: 10, background: "var(--surface-1)", border: "1px solid var(--border-subtle)", boxShadow: "var(--shadow-float)", alignItems: "center", fontFamily: "var(--font-mono)", fontSize: 11.5 }}>
+          <div style={{ display: "flex", gap: 4, padding: "4px 6px", borderRadius: 10, background: "var(--surface-1)", border: "1px solid var(--border-subtle)", boxShadow: "var(--shadow-float)", alignItems: "center", fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", fontVariantNumeric: "tabular-nums" }}>
             <button
               type="button"
               className="pill-btn"
@@ -278,7 +319,7 @@ export function DeskView({
                 const cy = rect ? rect.height / 2 : 300;
                 const x = Math.max(20, Math.min(3700, Math.round((cx - pan.x) / zoom - 134)));
                 const y = Math.max(20, Math.min(2780, Math.round((cy - pan.y) / zoom - 60)));
-                onCreateAtPoint(x, y, clusterFilter === "all" ? null : clusterFilter);
+                onCreateAtPoint(x, y, effectiveClusterFilter === "all" ? null : effectiveClusterFilter);
               }}
               title="Add Note Card on Desk"
             >

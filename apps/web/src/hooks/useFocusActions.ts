@@ -25,6 +25,8 @@ interface FocusActionDependencies {
   applyItemUpdateWithWip: (id: string, patch: Partial<TesseraItem>) => void;
   showToast: (message: string) => void;
   toneSettings: ToneSettings;
+  singleWipMode?: boolean;
+  onFocusFinished?: (taskKey: string, taskTitle: string, elapsedMin: number) => void;
 }
 
 export function useFocusActions({
@@ -36,7 +38,9 @@ export function useFocusActions({
   askDialog,
   applyItemUpdateWithWip,
   showToast,
-  toneSettings
+  toneSettings,
+  singleWipMode = true,
+  onFocusFinished
 }: FocusActionDependencies) {
   // FlexPomo Single-Active-Task Focus Lock (accepts id or fresh item object, enforces Auto-Hold)
   const handleStartFocus = useCallback(
@@ -51,11 +55,10 @@ export function useFocusActions({
       const curFocus = activeFocusRef.current;
       if (curFocus?.itemId === requestedTarget.id) {
         const now = Date.now();
-        setActiveFocus((cur) => {
-          if (!cur) return cur;
-          const synced = updateActiveFocusDuration(cur, requestedTarget.estimatedMin, requestedTarget.loggedMin, now);
-          return toggleFocusPause(synced, now);
-        });
+        if (!curFocus.running && requestedTarget.status !== "inprogress") {
+          applyItemUpdateWithWip(requestedTarget.id, { status: "inprogress" });
+        }
+        setActiveFocus((cur) => (cur ? toggleFocusPause(cur, now) : cur));
         AudioEngine.playPop(curFocus.running ? 420 : 600, 0.05);
         return;
       }
@@ -76,33 +79,36 @@ export function useFocusActions({
           const latestTarget = snapshotRef.current.items.find((i) => i.id === requestedTarget.id && !i.deletedAt);
           if (!latestTarget) return;
           target = latestTarget;
-          const latestFocus = activeFocusRef.current ?? curFocus;
-          const latestCurItem = snapshotRef.current.items.find((i) => i.id === latestFocus.itemId && !i.deletedAt) ?? curItem;
-          const now = Date.now();
-          const elapsedSec = Math.floor(computeActiveElapsedMs(latestFocus, now) / 1000);
-          const sess = elapsedSec >= 15 ? finalizeFocusSession(latestFocus, latestCurItem, false, now) : null;
-          let switchedFocusItem = false;
-          setSnapshot((prev) => ({
-            ...prev,
-            updatedAt: now,
-            sessions: sess ? [sess, ...prev.sessions] : prev.sessions,
-            items: prev.items.map((it) => {
-              if (it.id === latestCurItem.id) {
-                switchedFocusItem = true;
-                return {
-                  ...it,
-                  loggedMin: it.loggedMin + (sess?.actualMinutes ?? 0),
-                  status: it.status === "inprogress" ? ("on_hold" as TaskStatus) : it.status,
-                  updatedAt: now
-                };
-              }
-              if (it.id === latestTarget.id && it.status !== "inprogress") {
-                return { ...it, status: "inprogress" as TaskStatus, updatedAt: now };
-              }
-              return it;
-            })
-          }));
-          if (switchedFocusItem) {
+          const latestFocus = activeFocusRef.current;
+          const latestCurItem = latestFocus
+            ? snapshotRef.current.items.find((i) => i.id === latestFocus.itemId && !i.deletedAt) ?? null
+            : null;
+          if (latestFocus && latestCurItem) {
+            const now = Date.now();
+            const elapsedSec = Math.floor(computeActiveElapsedMs(latestFocus, now) / 1000);
+            const sess = elapsedSec >= 15 ? finalizeFocusSession(latestFocus, latestCurItem, false, now) : null;
+            setSnapshot((prev) => ({
+              ...prev,
+              updatedAt: now,
+              sessions: sess ? [sess, ...prev.sessions] : prev.sessions,
+              items: prev.items.map((it) => {
+                if (it.id === latestCurItem.id) {
+                  return {
+                    ...it,
+                    loggedMin: it.loggedMin + (sess?.actualMinutes ?? 0),
+                    status: it.status === "inprogress" ? ("on_hold" as TaskStatus) : it.status,
+                    updatedAt: now
+                  };
+                }
+                if (it.id === latestTarget.id && it.status !== "inprogress") {
+                  return { ...it, status: "inprogress" as TaskStatus, updatedAt: now };
+                }
+                if (singleWipMode && !it.deletedAt && it.id !== latestTarget.id && it.status === "inprogress") {
+                  return { ...it, status: "on_hold" as TaskStatus, updatedAt: now };
+                }
+                return it;
+              })
+            }));
             setActiveFocus(createActiveFocus(target, Date.now(), "web"));
             AudioEngine.playPop(620, 0.07);
             showToast(`Focusing on ${target.key}: ${target.title}`);
@@ -133,7 +139,7 @@ export function useFocusActions({
         });
       }
     },
-    [snapshot.items, snapshotRef, askDialog, applyItemUpdateWithWip, showToast]
+    [snapshot.items, snapshotRef, askDialog, applyItemUpdateWithWip, showToast, singleWipMode]
   );
 
   const handleHoldOrBlockFocus = (nextStatus: "on_hold" | "blocked") => {
@@ -150,8 +156,17 @@ export function useFocusActions({
   const handleCompleteFocus = () => {
     const cur = activeFocusRef.current;
     if (!cur) return;
+    const now = Date.now();
+    const item = snapshotRef.current.items.find((i) => i.id === cur.itemId && !i.deletedAt);
+    const elapsedMin = Math.max(1, Math.round(computeActiveElapsedMs(cur, now) / 60_000));
+    const completingFromAlarmWait = !cur.running && cur.completedSoundPlayed && cur.remainingSec === 0 && !cur.isOvertime;
     applyItemUpdateWithWip(cur.itemId, { status: "done" });
-    AudioEngine.playCompletionTone(toneSettings);
+    if (!completingFromAlarmWait) {
+      AudioEngine.playCompletionTone(toneSettings);
+    }
+    if (item && onFocusFinished) {
+      onFocusFinished(item.key, item.title, elapsedMin);
+    }
   };
 
   const handleExtendFocus = async () => {
@@ -217,25 +232,51 @@ export function useFocusActions({
     setActiveFocus(null);
   };
 
+  const hasLiveTetherPair = (tethers: Tether[], a: string, b: string) =>
+    tethers.some((t) => !t.deletedAt && ((t.from === a && t.to === b) || (t.from === b && t.to === a)));
+
   const handleCreateTether = async (fromId: string, toId: string) => {
+    if (!fromId || !toId || fromId === toId) return;
+    const fromCheck = snapshotRef.current.items.find((i) => i.id === fromId && !i.deletedAt);
+    const toCheck = snapshotRef.current.items.find((i) => i.id === toId && !i.deletedAt);
+    if (!fromCheck || !toCheck) return;
+    if (hasLiveTetherPair(snapshotRef.current.tethers, fromId, toId)) {
+      showToast(`${fromCheck.key} and ${toCheck.key} are already linked`);
+      return;
+    }
     const res = await askDialog({
       title: "Label Synapse Tether",
+      message: `Linking to ${toCheck.key}: "${toCheck.title}"`,
       hasInput: true,
       defaultValue: "inspires",
       placeholder: "inspires, builds on, blocks…",
       confirmText: "Link"
     });
     if (!res) return;
-    const fromItem = snapshotRef.current.items.find((i) => i.id === fromId);
+    const now = Date.now();
+    const fromItem = snapshotRef.current.items.find((i) => i.id === fromId && !i.deletedAt);
+    const toItem = snapshotRef.current.items.find((i) => i.id === toId && !i.deletedAt);
+    if (!fromItem || !toItem) {
+      showToast("Link canceled — item was deleted");
+      return;
+    }
+    if (hasLiveTetherPair(snapshotRef.current.tethers, fromId, toId)) {
+      showToast(`${fromItem.key} and ${toItem.key} are already linked`);
+      return;
+    }
     const tether: Tether = {
       id: createLocalId("t"),
-      workspaceId: fromItem?.workspaceId ?? snapshotRef.current.workspaces[0]?.id ?? "ws_eng",
+      workspaceId: fromItem.workspaceId,
       from: fromId,
       to: toId,
       label: res.value.trim() || "linked",
-      updatedAt: Date.now()
+      updatedAt: now
     };
-    setSnapshot((prev) => ({ ...prev, updatedAt: Date.now(), tethers: [...prev.tethers, tether] }));
+    setSnapshot((prev) =>
+      hasLiveTetherPair(prev.tethers, fromId, toId)
+        ? prev
+        : { ...prev, updatedAt: now, tethers: [...prev.tethers, tether] }
+    );
     AudioEngine.playPop(600, 0.06);
   };
 
@@ -263,13 +304,137 @@ export function useFocusActions({
     }));
   };
 
+  const handleQuickExtendFocus = (requestedMinutes: number) => {
+    const latestFocus = activeFocusRef.current;
+    const latestItem = latestFocus
+      ? snapshotRef.current.items.find((candidate) => candidate.id === latestFocus.itemId && !candidate.deletedAt)
+      : null;
+    if (!latestFocus || !latestItem) return;
+    const currentEstimate = Math.min(480, Math.max(1, latestItem.estimatedMin || 25));
+    const minutesToAdd = Math.min(Math.max(1, Math.floor(requestedMinutes)), 480 - currentEstimate);
+    if (minutesToAdd < 1) {
+      showToast("Task estimate is already at the 480m limit");
+      return;
+    }
+    const now = Date.now();
+    const resumeAfterExtension = !latestFocus.running && latestFocus.completedSoundPlayed && latestFocus.remainingSec === 0 && !latestFocus.isOvertime;
+    setActiveFocus((current) => {
+      if (current?.itemId !== latestItem.id) return current;
+      const extended = extendActiveFocus(current, minutesToAdd, now);
+      return resumeAfterExtension ? toggleFocusPause(extended, now) : extended;
+    });
+    setSnapshot((previous) => ({
+      ...previous,
+      updatedAt: now,
+      items: previous.items.map((candidate) =>
+        candidate.id === latestItem.id
+          ? { ...candidate, estimatedMin: Math.min(480, candidate.estimatedMin + minutesToAdd), updatedAt: now }
+          : candidate
+      )
+    }));
+    AudioEngine.playPop(660, 0.06);
+    showToast(`Added +${minutesToAdd}m to ${latestItem.key} · timer resumed`);
+  };
+
+  const handleContinueOvertime = () => {
+    const cur = activeFocusRef.current;
+    if (!cur) return;
+    setActiveFocus((current) => (current && !current.running ? toggleFocusPause(current, Date.now()) : current));
+    AudioEngine.playPop(620, 0.06);
+    showToast("Continuing in Overtime (+MM:SS OT)");
+  };
+
+  const handleLogAndHoldFocus = () => {
+    const cur = activeFocusRef.current;
+    if (!cur) return;
+    const now = Date.now();
+    const item = snapshotRef.current.items.find((i) => i.id === cur.itemId && !i.deletedAt);
+    const elapsedSec = Math.floor(computeActiveElapsedMs(cur, now) / 1000);
+    const session = item && elapsedSec >= 15 ? finalizeFocusSession(cur, item, false, now) : null;
+    if (item) {
+      setSnapshot((prev) => ({
+        ...prev,
+        updatedAt: now,
+        sessions: session ? [session, ...prev.sessions] : prev.sessions,
+        items: prev.items.map((it) =>
+          it.id === item.id
+            ? {
+                ...it,
+                loggedMin: it.loggedMin + (session?.actualMinutes ?? 0),
+                status: it.status === "inprogress" ? ("on_hold" as TaskStatus) : it.status,
+                updatedAt: now
+              }
+            : it
+        )
+      }));
+    }
+    setActiveFocus(null);
+    AudioEngine.playPop(440, 0.06);
+    showToast(session ? `Logged +${session.actualMinutes}m to River · Task On Hold` : "Task set to On Hold");
+  };
+
+  const handleLogAndSwitchFocus = (nextItem: TesseraItem) => {
+    const cur = activeFocusRef.current;
+    const now = Date.now();
+    const curItem = cur ? snapshotRef.current.items.find((i) => i.id === cur.itemId && !i.deletedAt) : null;
+    const elapsedSec = cur ? Math.floor(computeActiveElapsedMs(cur, now) / 1000) : 0;
+    const session = cur && curItem && elapsedSec >= 15 ? finalizeFocusSession(cur, curItem, false, now) : null;
+
+    setSnapshot((prev) => ({
+      ...prev,
+      updatedAt: now,
+      sessions: session ? [session, ...prev.sessions] : prev.sessions,
+      items: prev.items.map((it) => {
+        if (curItem && it.id === curItem.id) {
+          return {
+            ...it,
+            loggedMin: it.loggedMin + (session?.actualMinutes ?? 0),
+            status: it.status === "inprogress" ? ("on_hold" as TaskStatus) : it.status,
+            updatedAt: now
+          };
+        }
+        if (it.id === nextItem.id && it.status !== "inprogress") {
+          return { ...it, status: "inprogress" as TaskStatus, updatedAt: now };
+        }
+        if (singleWipMode && !it.deletedAt && it.id !== nextItem.id && it.status === "inprogress") {
+          return { ...it, status: "on_hold" as TaskStatus, updatedAt: now };
+        }
+        return it;
+      })
+    }));
+    setActiveFocus(createActiveFocus(nextItem, now, "web"));
+    AudioEngine.playPop(640, 0.07);
+    showToast(
+      session
+        ? `Logged +${session.actualMinutes}m · Now focusing on ${nextItem.key}`
+        : `Focusing on ${nextItem.key}: ${nextItem.title}`
+    );
+  };
+
+  const handleDeleteTether = (tetherId: string) => {
+    const now = Date.now();
+    setSnapshot((prev) => ({
+      ...prev,
+      updatedAt: now,
+      tethers: prev.tethers.map((t) =>
+        t.id === tetherId ? { ...t, deletedAt: now, updatedAt: now } : t
+      )
+    }));
+    showToast("Tether unlinked");
+  };
+
   return {
     handleStartFocus,
     handleHoldOrBlockFocus,
     handleCompleteFocus,
     handleExtendFocus,
+    handleQuickExtendFocus,
+    handleContinueOvertime,
+    handleLogAndHoldFocus,
+    handleLogAndSwitchFocus,
     handleStopFocus,
     handleCreateTether,
-    handleEditTether
+    handleEditTether,
+    handleDeleteTether
   };
 }

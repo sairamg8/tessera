@@ -10,7 +10,8 @@ import android.os.Build;
 
 final class FocusNotificationFactory {
     static final int FOCUS_NOTIFICATION_ID = 4101;
-    private static final int COMPLETION_NOTIFICATION_ID = 4102;
+    static final int COMPLETION_NOTIFICATION_ID = 4102;
+    private static final int BREAK_NOTIFICATION_ID = 4104;
     private static final String FOCUS_CHANNEL_ID = "tessera_focus_channel";
     private static final String COMPLETION_CHANNEL_ID = "tessera_focus_completion_channel";
 
@@ -20,11 +21,8 @@ final class FocusNotificationFactory {
         this.context = context.getApplicationContext();
     }
 
-    void showCompletionNotification(String taskTitle) {
-        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null) return;
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    private void ensureCompletionChannel(NotificationManager nm) {
+        if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
                 COMPLETION_CHANNEL_ID,
                 "Focus Timer Completion",
@@ -35,6 +33,12 @@ final class FocusNotificationFactory {
             ch.enableVibration(true);
             nm.createNotificationChannel(ch);
         }
+    }
+
+    void showCompletionNotification(String taskTitle) {
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        ensureCompletionChannel(nm);
 
         int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
             ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
@@ -70,6 +74,38 @@ final class FocusNotificationFactory {
         nm.notify(COMPLETION_NOTIFICATION_ID, builder.build());
     }
 
+    void showSimpleAlertNotification(String title, String body) {
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        ensureCompletionChannel(nm);
+
+        int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+            ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+            : PendingIntent.FLAG_UPDATE_CURRENT;
+
+        Intent openIntent = new Intent(context, MainActivity.class);
+        openIntent.putExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION, true);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent openPi = PendingIntent.getActivity(context, 12, openIntent, piFlags);
+
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Notification.Builder(context, COMPLETION_CHANNEL_ID)
+            : new Notification.Builder(context);
+
+        builder
+            .setSmallIcon(R.drawable.ic_stat_tessera)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setContentIntent(openPi)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_ALARM);
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            builder.setPriority(Notification.PRIORITY_HIGH);
+        }
+        nm.notify(BREAK_NOTIFICATION_ID, builder.build());
+    }
+
     void cancelCompletionNotification() {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) {
@@ -90,11 +126,14 @@ final class FocusNotificationFactory {
         }
 
         Intent launchIntent = new Intent(context, MainActivity.class);
+        if (!running && remainingSec == 0) {
+            launchIntent.putExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION, true);
+        }
         launchIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
             ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
             : PendingIntent.FLAG_UPDATE_CURRENT;
-        PendingIntent pi = PendingIntent.getActivity(context, 0, launchIntent, piFlags);
+        PendingIntent pi = PendingIntent.getActivity(context, (!running && remainingSec == 0) ? 1 : 0, launchIntent, piFlags);
 
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
             ? new Notification.Builder(context, FOCUS_CHANNEL_ID)
@@ -135,5 +174,4 @@ final class FocusNotificationFactory {
 
         return builder.build();
     }
-
 }

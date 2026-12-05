@@ -2,9 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import type { ActiveFocusState, BoardTab, TaskStatus, TesseraItem, VitalityState, Workspace } from "@tessera/core";
 import { formatFocusDisplay, getTimeBucketLabel } from "@tessera/core";
 import { Check, ChevronDown, Columns3, Plus, Trash2 } from "lucide-react";
+import { OverdueCarryoverBanner } from "./OverdueCarryoverBanner";
 
 interface BoardViewProps {
   items: TesseraItem[];
+  overdueItems?: TesseraItem[];
+  showOverdueBanner?: boolean;
+  onRollOverOverdue?: () => void;
+  onShowAllTime?: () => void;
   workspaces: Workspace[];
   boardTabs: BoardTab[];
   activeBoardTabId: string;
@@ -19,10 +24,15 @@ interface BoardViewProps {
   onSelectItem: (id: string) => void;
   onStartFocus: (id: string) => void;
   onCreateInColumn: (mode: "status" | "vitality", columnValue: string) => void;
+  onActiveAndroidColChange?: (colKey: string | null) => void;
 }
 
 export function BoardView({
   items,
+  overdueItems = [],
+  showOverdueBanner = false,
+  onRollOverOverdue,
+  onShowAllTime,
   workspaces,
   boardTabs,
   activeBoardTabId,
@@ -36,7 +46,8 @@ export function BoardView({
   onUpdateItem,
   onSelectItem,
   onStartFocus,
-  onCreateInColumn
+  onCreateInColumn,
+  onActiveAndroidColChange
 }: BoardViewProps) {
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -45,6 +56,8 @@ export function BoardView({
   const gridRef = useRef<HTMLDivElement>(null);
   const colRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const pillRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const programmaticScrollUntilRef = useRef(0);
+  const programmaticTargetColRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -68,9 +81,15 @@ export function BoardView({
 
   useEffect(() => {
     if (!androidUi) return;
+    programmaticScrollUntilRef.current = 0;
+    programmaticTargetColRef.current = null;
     setActiveAndroidCol(columns[0]?.key ?? null);
     if (gridRef.current) gridRef.current.scrollLeft = 0;
-  }, [androidUi, activeBoardTabId, colKeysSig]);
+  }, [androidUi, activeBoardTabId]);
+
+  useEffect(() => {
+    onActiveAndroidColChange?.(selectedColKey);
+  }, [onActiveAndroidColChange, selectedColKey]);
 
   useEffect(() => {
     if (!androidUi || !gridRef.current || typeof IntersectionObserver === "undefined") return;
@@ -86,6 +105,11 @@ export function BoardView({
           }
         }
         if (bestKey && bestRatio >= 0.55) {
+          if (Date.now() < programmaticScrollUntilRef.current) {
+            if (bestKey !== programmaticTargetColRef.current) return;
+            programmaticScrollUntilRef.current = 0;
+            programmaticTargetColRef.current = null;
+          }
           setActiveAndroidCol(bestKey);
         }
       },
@@ -126,8 +150,8 @@ export function BoardView({
               </button>
 
               {menuOpen && (
-                <div className="popover-menu ws-switch-popover" style={{ width: 235 }}>
-                  <div style={{ fontSize: 10.5, fontWeight: 700, color: "var(--text-muted)", padding: "2px 8px" }}>
+                <div className="popover-menu ws-switch-popover">
+                  <div style={{ fontSize: "var(--text-micro)", fontWeight: 700, color: "var(--text-muted)", padding: "2px 8px" }}>
                     BOARD VIEWS
                   </div>
                   {visibleTabs.map((tab) => (
@@ -185,6 +209,14 @@ export function BoardView({
           </div>
         </div>
 
+        {showOverdueBanner && onRollOverOverdue && onShowAllTime && (
+          <OverdueCarryoverBanner
+            overdueItems={overdueItems}
+            onRollOverAll={onRollOverOverdue}
+            onShowAllTime={onShowAllTime}
+          />
+        )}
+
         {androidUi && columns.length > 0 && (
           <div className="android-board-col-strip" role="tablist" aria-label="Board Columns">
             {columns.map((col) => {
@@ -203,6 +235,8 @@ export function BoardView({
                   aria-selected={isActive}
                   className={`android-board-col-pill ${isActive ? "active" : ""}`}
                   onClick={() => {
+                    programmaticTargetColRef.current = col.key;
+                    programmaticScrollUntilRef.current = Date.now() + 600;
                     setActiveAndroidCol(col.key);
                     colRefs.current[col.key]?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
                   }}
@@ -256,7 +290,7 @@ export function BoardView({
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 6, borderBottom: "1px solid var(--border-subtle)" }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", color: col.color }}>{col.label}</span>
+                  <span style={{ fontSize: "var(--text-meta)", fontWeight: 700, textTransform: "uppercase", color: col.color }}>{col.label}</span>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <span className="key-badge">{colItems.length}</span>
                     {canRemove && activeTab && (
@@ -289,7 +323,7 @@ export function BoardView({
                       }}
                       onClick={() => onSelectItem(item.id)}
                     >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "var(--text-micro)" }}>
                         <span className="key-badge">{item.key} · {ws?.icon}</span>
                         <button
                           type="button"
@@ -304,8 +338,8 @@ export function BoardView({
                             : `▶ ${item.estimatedMin || 25}m`}
                         </button>
                       </div>
-                      <div style={{ fontWeight: 600, fontSize: 13.5 }}>{item.title}</div>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--text-muted)" }}>
+                      <div style={{ fontWeight: 600, fontSize: "var(--text-secondary)" }}>{item.title}</div>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>
                         <span className={`vitality-pill ${item.vitality}`}>{item.vitality}</span>
                         <span>{getTimeBucketLabel(item.updatedAt || item.createdAt)}</span>
                       </div>

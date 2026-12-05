@@ -1,5 +1,7 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import type { AppPreferences, ViewLens } from "@tessera/core";
+import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
+import { triggerHaptic } from "../services/nativeBridge";
 import {
   BookOpen,
   Cloud,
@@ -49,6 +51,9 @@ export function AndroidBottomNav({
   setSyncOpen
 }: AndroidBottomNavProps) {
   const isMoreActive = moreSheetOpen || MORE_VIEW_KEYS.has(prefs.view);
+  const { sheetRef, sheetSwipeHandlers } = useSheetSwipeDismiss({
+    onDismiss: () => setMoreSheetOpen(false)
+  });
 
   return (
     <>
@@ -60,7 +65,12 @@ export function AndroidBottomNav({
           aria-label="More views and tools"
           onClick={() => setMoreSheetOpen(false)}
         >
-          <div className="android-sheet-panel" onClick={(e) => e.stopPropagation()}>
+          <div
+            ref={sheetRef}
+            className="android-sheet-panel"
+            onClick={(e) => e.stopPropagation()}
+            {...sheetSwipeHandlers}
+          >
             <div className="android-sheet-handle" aria-hidden="true" />
             <div className="android-sheet-title">More Views &amp; Tools</div>
             <div className="android-more-grid">
@@ -133,6 +143,7 @@ export function AndroidBottomNav({
               className={`android-nav-item ${active ? "active" : ""}`}
               aria-current={active ? "page" : undefined}
               onClick={() => {
+                triggerHaptic("tick");
                 setMoreSheetOpen(false);
                 setPrefs((p) => ({ ...p, view: tab.key }));
               }}
